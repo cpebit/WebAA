@@ -1,0 +1,13 @@
+<resources>
+    <string name="accessibility_service_label">WebAA</string>
+    <string name="accessibility_service_description">Auf Ihre Anforderung liest WebAA Android Auto und Hotspot-Einstellungen, um deren Bedienelemente zu bedienen. Bildschirminhalte bleiben auf dem Gerät.</string>
+    <string name="accessibility_stop_unconfirmed">WebAA ist beendet; das Beenden des Android Auto Servers konnte nicht bestätigt werden. Sie können ihn manuell beenden.</string>
+    <string name="hotspot_automation_manual">Die Hotspot-Änderung wurde nicht bestätigt. Verwenden Sie den Hotspot-Schalter in Android.</string>
+    <string name="automation_setup_title">Android Auto und Hotspot-Automatisierung</string>
+    <string name="automation_disclosure">Nach Start oder Stopp kann WebAA Android Auto Einstellungen und, falls separat aktiviert, den Hotspot-Schalter bedienen. Aktionen sind zeitlich begrenzt. Bildschirminhalte bleiben auf dem Gerät. Android-Berechtigungen und Sicherheitsbestätigungen bleiben unter Ihrer Kontrolle.</string>
+    <string name="automation_enabled">WebAA Automatisierung ist aktiviert.</string>
+    <string name="automation_setup">Android Auto Automatisierung einrichten</string>
+    <string name="automation_hotspot_on">Hotspot bei Start automatisch einschalten</string>
+    <string name="automation_hotspot_off">Hotspot bei Stopp automatisch ausschalten</string>
+    <string name="error_accessibility_required">Aktivieren Sie WebAA in den Bedienungshilfen und versuchen Sie es erneut.</string>
+</resources>

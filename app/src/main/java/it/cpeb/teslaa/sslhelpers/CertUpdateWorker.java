@@ -15,6 +15,19 @@ public class CertUpdateWorker extends Worker {
         super(context, workerParams);
     }
 
+    public static void schedule(Context context) {
+        androidx.work.Constraints constraints = new androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true).build();
+        androidx.work.PeriodicWorkRequest request = new androidx.work.PeriodicWorkRequest.Builder(
+                CertUpdateWorker.class, 1, java.util.concurrent.TimeUnit.DAYS)
+                .setConstraints(constraints)
+                .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 1, java.util.concurrent.TimeUnit.HOURS)
+                .build();
+        androidx.work.WorkManager.getInstance(context.getApplicationContext())
+                .enqueueUniquePeriodicWork(WORK_NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request);
+    }
+
     @NonNull
     @Override
     public Result doWork() {

@@ -1,0 +1,34 @@
+<resources>
+    <string name="setup_details">Warum ist das nötig?</string>
+    <string name="setup_later">Später einrichten</string>
+    <string name="setup_progress">Einrichtung · %1$d von 3</string>
+    <string name="setup_runtime_title">Telefon vorbereiten</string>
+    <string name="setup_runtime_body">Erlauben Sie Benachrichtigungen, Geräte in der Nähe und bei Bedarf Spracheingabe. Ältere Android-Versionen können Standortzugriff für Bluetooth benötigen.</string>
+    <string name="setup_runtime_action">Zugriff erlauben</string>
+    <string name="setup_runtime_hint">Einmalige Einrichtung. Sie behalten die Kontrolle über alle Berechtigungen.</string>
+    <string name="setup_auto_title">WebAA übernimmt die Schritte</string>
+    <string name="setup_auto_body">Aktivieren Sie WebAA in den Android Bedienungshilfen. Es kann Android Auto Einstellungen und optional Ihren Hotspot bedienen.</string>
+    <string name="setup_auto_action">Zustimmen und Einstellungen öffnen</string>
+    <string name="setup_auto_hint">Wählen Sie WebAA in den Android Bedienungshilfen und bestätigen Sie selbst die Aktivierung.</string>
+    <string name="setup_vpn_title">Mit Tesla verbinden</string>
+    <string name="setup_vpn_body">Android benötigt Ihre Zustimmung für die WebAA Verbindung. Bestätigen Sie den nächsten Systemdialog.</string>
+    <string name="setup_vpn_action">Verbindung erlauben</string>
+    <string name="setup_vpn_hint">Während der Einrichtung wird keine Sitzung gestartet.</string>
+    <string name="setup_done_title">Ihr Telefon ist bereit</string>
+    <string name="setup_done_body">Verbinden Sie Tesla mit dem Hotspot Ihres Telefons. Tippen Sie dann auf Start.</string>
+    <string name="setup_done_action">Zu WebAA</string>
+    <string name="setup_retry">Versuchen Sie es erneut oder setzen Sie die Einrichtung später fort.</string>
+    <string name="setup_hotspot">Hotspot mit Start und Stopp steuern</string>
+    <string name="quick_setup_title">Automatischer WebAA-Betrieb</string>
+    <string name="quick_setup_body">WebAA kann Android Auto automatisch starten und stoppen.</string>
+    <string name="quick_setup_enable">Aktivieren und verbinden</string>
+    <string name="access_help_title">Schalter nicht verfügbar?</string>
+    <string name="access_help_body">Wenn Android den Zugriff auf Bedienungshilfen einschränkt:</string>
+    <string name="access_help_open">WebAA App-Informationen öffnen</string>
+    <string name="quick_setup_disclosure">Der Zugriff auf Bedienungshilfen ist erforderlich. Der Dienst kann Bildschirminhalte lesen und bedienen. Nach der Freigabe wird die Verbindung automatisch fortgesetzt. Die Hotspot-Automatisierung lässt sich in den Einstellungen ändern.</string>
+    <string name="access_help_step_open">Öffnen Sie die WebAA-App-Informationen.</string>
+    <string name="access_help_step_menu">Öffnen Sie oben das Menü ⋮.</string>
+    <string name="access_help_step_allow">Wählen Sie Eingeschränkte Einstellungen zulassen, falls verfügbar.</string>
+    <string name="access_help_step_return">Bestätigen Sie Ihre Identität und kehren Sie zu WebAA zurück.</string>
+    <string name="access_help_note">Erlauben Sie den Zugriff nur, wenn Sie WebAA vertrauen. Die Verfügbarkeit hängt von Android und der Administratorrichtlinie ab.</string>
+</resources>

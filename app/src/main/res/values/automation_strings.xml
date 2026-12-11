@@ -1,0 +1,13 @@
+<resources>
+    <string name="accessibility_service_label">WebAA</string>
+    <string name="accessibility_service_description">After your request, WebAA reads Android Auto and hotspot settings to operate their controls. Screen content stays on this device.</string>
+    <string name="accessibility_stop_unconfirmed">WebAA stopped; the Android Auto server could not be confirmed stopped. You can stop it manually.</string>
+    <string name="hotspot_automation_manual">The hotspot change was not confirmed. Use the hotspot switch in Android settings.</string>
+    <string name="automation_setup_title">Android Auto and hotspot automation</string>
+    <string name="automation_disclosure">After you press Start or Stop, WebAA can read and operate controls in Android Auto settings and, if enabled separately, the main hotspot switch. Actions are time-limited. Screen content stays on this device. Android permissions and security confirmations remain under your control.</string>
+    <string name="automation_enabled">WebAA automation is enabled.</string>
+    <string name="automation_setup">Set up Android Auto automation</string>
+    <string name="automation_hotspot_on">Automatically turn on hotspot after Start</string>
+    <string name="automation_hotspot_off">Automatically turn off hotspot after Stop</string>
+    <string name="error_accessibility_required">Enable WebAA automation in Accessibility settings and try again.</string>
+</resources>

@@ -1,6 +1,5 @@
 package it.cpeb.teslaa.tethering;
 
-import android.os.Build;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
@@ -25,9 +24,7 @@ public class HeadunitServerToggle {
             p.destroy();
             p = Runtime.getRuntime().exec("su");
             os = new DataOutputStream(p.getOutputStream());
-            String command = "startservice";
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                command = "start-foreground-service";
+            String command = "start-foreground-service";
             if (enabled)
                 os.writeBytes("am " + command + " -n com.google.android.projection.gearhead/.companion.DeveloperHeadUnitNetworkService -a shutdown; am force-stop com.google.android.gms;\n");
             else

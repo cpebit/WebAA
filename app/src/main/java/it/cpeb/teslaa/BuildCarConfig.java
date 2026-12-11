@@ -50,11 +50,12 @@ public class BuildCarConfig {
         SharedPreferences SP = PreferenceManager.getDefaultSharedPreferences(context);
 
 
-        int dpi = SP.getInt("dpi", 140);
+        it.cpeb.teslaa.helpers.video.DisplaySettings.Snapshot display = it.cpeb.teslaa.helpers.video.DisplaySettings.freeze(SP);
+        int dpi = display.dpi;
         // int dpi = 135;
 
 
-        int hires = Integer.parseInt(SP.getString("resolution", "1"));
+        int hires = display.resolution;
         boolean useBT = SP.getBoolean("useBT", true);
 
 
@@ -77,7 +78,7 @@ public class BuildCarConfig {
 
         Integer[] supportedkeys;
 
-        inputchannel.addTouchscreen(InputSourceService.TouchScreen.newBuilder().setType(TouchScreenType.CAPACITIVE).setHeight(ScreenCalc.getAAScreenHeightFor(hires)).setWidth(ScreenCalc.getAAScreenWidthFor(hires)).build());
+        inputchannel.addTouchscreen(InputSourceService.TouchScreen.newBuilder().setType(TouchScreenType.CAPACITIVE).setHeight(display.codedHeight).setWidth(display.codedWidth).build());
          supportedkeys = new Integer[]{1, 2, 3, 4, 5, 6, 0x13, 0x14, 0x15, 0x16, 0x17, 0x54, 0x55, 0x57, 0x58};
 
 
@@ -110,7 +111,7 @@ public class BuildCarConfig {
         avch.setDisplayType(DisplayType.DISPLAY_TYPE_MAIN);
 
 
-        avch.addVideoConfigs(VideoConfiguration.newBuilder().setDensity(dpi).setFrameRate(VideoFrameRateType.VIDEO_FPS_30).setCodecResolution(ScreenCalc.getCodec(hires)).setHeightMargin(ScreenCalc.getHeightMargin(hires)).setWidthMargin(ScreenCalc.getWidthMargin(hires)));
+        avch.addVideoConfigs(VideoConfiguration.newBuilder().setDensity(dpi).setFrameRate(VideoFrameRateType.VIDEO_FPS_30).setCodecResolution(ScreenCalc.getCodec(hires)).setHeightMargin(display.heightMargin).setWidthMargin(display.widthMargin));
 
         Log.d("CarSetup", "AVC Channel setup request from protobuf: " + avch.toString());
         channelDescriptior.setMediaSinkService(avch.build());

@@ -1,0 +1,34 @@
+<resources>
+ <string name="setup_details">Навіщо це?</string>
+ <string name="setup_later">Налаштувати пізніше</string>
+ <string name="setup_progress">Налаштування · %1$d із 3</string>
+ <string name="setup_runtime_title">Підготуємо телефон</string>
+ <string name="setup_runtime_body">Дозвольте сповіщення, доступ до пристроїв поруч та за потреби голосове введення. На старих версіях Android для Bluetooth може знадобитися геолокація.</string>
+ <string name="setup_runtime_action">Надати доступ</string>
+ <string name="setup_runtime_hint">Це одноразове налаштування. Кожен дозвіл підтверджуєте ви.</string>
+ <string name="setup_auto_title">Нехай WebAA зробить кроки за вас</string>
+ <string name="setup_auto_body">Увімкніть WebAA у спеціальних можливостях Android. Після цього він зможе керувати налаштуваннями Android Auto та, за вашим вибором, точкою доступу.</string>
+ <string name="setup_auto_action">Погоджуюсь — відкрити налаштування</string>
+ <string name="setup_auto_hint">В Android виберіть WebAA → Увімкнути → Дозволити. Після ввімкнення WebAA повернеться автоматично, якщо система це дозволить.</string>
+ <string name="setup_vpn_title">З’єднаємося з Tesla</string>
+ <string name="setup_vpn_body">Android потребує вашого підтвердження для з’єднання WebAA. Підтвердьте наступний системний запит.</string>
+ <string name="setup_vpn_action">Дозволити з’єднання</string>
+ <string name="setup_vpn_hint">Під час налаштування сеанс не запускається.</string>
+ <string name="setup_done_title">Телефон готовий</string>
+ <string name="setup_done_body">Підключіть Tesla до точки доступу телефона. Потім натисніть Start на головному екрані.</string>
+ <string name="setup_done_action">Перейти до WebAA</string>
+ <string name="setup_retry">Можна повторити спробу або повернутися до налаштування пізніше.</string>
+<string name="setup_hotspot">Керувати точкою доступу зі Start і Stop</string>
+<string name="quick_setup_title">Автоматична робота WebAA</string>
+<string name="quick_setup_body">Дозвольте WebAA автоматично запускати й зупиняти Android Auto.</string>
+<string name="quick_setup_enable">Увімкнути й підключити</string>
+<string name="access_help_title">Перемикач недоступний?</string>
+<string name="access_help_body">Якщо Android обмежив доступ до спеціальних можливостей:</string>
+<string name="access_help_open">Відкрити інформацію про WebAA</string>
+    <string name="quick_setup_disclosure">Потрібен доступ до спеціальних можливостей Android. Служба може бачити вміст екрана та взаємодіяти з ним. Після дозволу підключення продовжиться автоматично. Керування точкою доступу можна змінити в налаштуваннях.</string>
+    <string name="access_help_step_open">Відкрийте інформацію про WebAA.</string>
+    <string name="access_help_step_menu">Натисніть меню ⋮ у верхньому куті.</string>
+    <string name="access_help_step_allow">Оберіть «Дозволити обмежені налаштування», якщо цей пункт доступний.</string>
+    <string name="access_help_step_return">Підтвердьте особу та поверніться до WebAA.</string>
+    <string name="access_help_note">Дозволяйте доступ лише якщо довіряєте WebAA. Доступність залежить від Android і політики адміністратора.</string>
+</resources>

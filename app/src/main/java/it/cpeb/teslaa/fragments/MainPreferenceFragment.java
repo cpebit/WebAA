@@ -3,7 +3,7 @@ package it.cpeb.teslaa.fragments;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import it.cpeb.teslaa.BuildConfig;
 import it.cpeb.teslaa.R;
 import it.cpeb.teslaa.TransporterService;
 import it.cpeb.teslaa.helpers.EmptyListPreference;
@@ -43,13 +42,137 @@ import it.cpeb.teslaa.helpers.SettingConsts;
 public class MainPreferenceFragment extends PreferenceFragmentCompat implements SharedPreferences.OnSharedPreferenceChangeListener {
 
     private static final int REQUEST_ENABLE_BT = 90;
-    private boolean alertDialogOpen;
     private Preference bluetoothDevicesPreference;
+    private boolean importHeadunit;
+    private final ActivityResultLauncher<String> qrImagePicker =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri == null || !isAdded()) return;
+                Context app = requireContext().getApplicationContext();
+                new Thread(() -> {
+                    String value = it.cpeb.teslaa.services.BrowserPairing.decode(app, uri);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (isAdded()) it.cpeb.teslaa.services.BrowserPairing.confirm(requireActivity(), value);
+                    });
+                }, "WebAA-qr-image").start();
+            });
 
+    private void scanBrowserQr() {
+        com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions options =
+                new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build();
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(requireContext(), options)
+                    .startScan().addOnSuccessListener(barcode -> {
+                        if (isAdded()) it.cpeb.teslaa.services.BrowserPairing.confirm(requireActivity(), barcode.getRawValue());
+                    }).addOnFailureListener(error -> showQrCameraError());
+        } catch (RuntimeException unavailable) {
+            showQrCameraError();
+        }
+    }
+
+    private void showQrCameraError() {
+        if (isAdded()) android.widget.Toast.makeText(requireContext(), R.string.browser_qr_camera_error,
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+    private final ActivityResultLauncher<String[]> certificatePicker =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null || getContext() == null) return;
+                final Context context = requireContext().getApplicationContext();
+                final boolean headunit = importHeadunit;
+                new Thread(() -> {
+                    String message;
+                    try {
+                        try (java.io.InputStream stream = context.getContentResolver().openInputStream(uri)) {
+                            if (stream == null) throw new java.io.IOException("Cannot open file");
+                            it.cpeb.teslaa.sslhelpers.CertManager.importIdentity(context, stream, headunit);
+                        }
+                        message = headunit ? "Android Auto identity imported" : "Browser TLS identity imported";
+                    } catch (Exception error) {
+                        message = "Certificate import failed: " + error.getClass().getSimpleName();
+                    }
+                    final String result = message;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show();
+                        if (isAdded()) refreshCredentialSummaries();
+                    });
+                }, "WebAA-cert-import").start();
+            });
+
+
+    private void showBrowserTrustRemoval() {
+        Context context = requireContext();
+        java.util.List<String> cars = new java.util.ArrayList<>(
+                it.cpeb.teslaa.services.BrowserTrust.pairedCars(context));
+        java.util.Collections.sort(cars);
+        if (cars.isEmpty()) {
+            android.widget.Toast.makeText(context, R.string.browser_no_paired, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[cars.size()];
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        for (int i = 0; i < cars.size(); i++) {
+            String address = cars.get(i);
+            labels[i] = address;
+            try {
+                if (adapter != null && (Build.VERSION.SDK_INT < 31 ||
+                        ActivityCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+                                == PackageManager.PERMISSION_GRANTED)) {
+                    String name = adapter.getRemoteDevice(address).getName();
+                    if (name != null && !name.isBlank()) labels[i] = name + " (" + address + ")";
+                }
+            } catch (SecurityException revoked) {
+                // Keep the address as a label.
+            } catch (IllegalArgumentException invalidAddress) { /* Existing stored key remains removable. */ }
+        }
+        new MaterialAlertDialogBuilder(context).setTitle(R.string.browser_forget_title)
+                .setItems(labels, (dialog, which) -> {
+                    boolean forgotten = it.cpeb.teslaa.services.BrowserTrust.forget(context, cars.get(which));
+                    android.widget.Toast.makeText(context,
+                            forgotten ? R.string.browser_forget_done : R.string.browser_forget_busy,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    // One set of preference objects: reveal or hide their existing rows.
+    private final java.util.Set<String> expandedSections = new java.util.HashSet<>();
+
+    private void bindSection(String key, int title, boolean available, Bundle saved, String... children) {
+        Preference header = findPreference(key);
+        java.util.ArrayList<String> restored = saved == null ? null : saved.getStringArrayList("expanded_sections");
+        if (restored != null && restored.contains(key)) expandedSections.add(key);
+        if (!available) expandedSections.remove(key);
+        header.setVisible(available);
+        String label = getString(title);
+        Runnable render = () -> {
+            boolean open = available && expandedSections.contains(key);
+            header.setTitle(label + (open ? "  ▴" : "  ▾"));
+            header.setSummary(open ? R.string.ui_section_collapse : R.string.ui_section_expand);
+            for (String child : children) {
+                Preference row = findPreference(child);
+                if (row != null) row.setVisible(open);
+            }
+        };
+        header.setOnPreferenceClickListener(row -> {
+            if (!expandedSections.add(key)) expandedSections.remove(key);
+            render.run();
+            return true;
+        });
+        render.run();
+    }
+
+    @Override public void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putStringArrayList("expanded_sections", new java.util.ArrayList<>(expandedSections));
+    }
 
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         setPreferencesFromResource(R.xml.preferences, rootKey);
+        androidx.preference.EditTextPreference renewal = findPreference(SettingConsts.CRT_URL_KEY);
+        if (renewal != null) renewal.setSummaryProvider(preference -> {
+            String endpoint = it.cpeb.teslaa.sslhelpers.CertManager.renewalUrl(requireContext());
+            return endpoint.isEmpty() ? getString(androidx.preference.R.string.not_set) : endpoint;
+        });
     }
 
     @Override
@@ -60,6 +183,56 @@ public class MainPreferenceFragment extends PreferenceFragmentCompat implements 
 
         PreferenceScreen preferenceScreen = getPreferenceScreen();
         bluetoothDevicesPreference = preferenceScreen.findPreference("selected_bluetooth_devices");
+        androidx.preference.ListPreference language = findPreference("app_language");
+        language.setValue(it.cpeb.teslaa.session.SessionLanguage.current(requireContext()));
+        language.setOnPreferenceChangeListener((preference, value) -> {
+            it.cpeb.teslaa.session.SessionLanguage.select(value.toString());
+            return true;
+        });
+        findPreference("automation_setup").setOnPreferenceClickListener(preference -> {
+            startActivity(new Intent(requireContext(), it.cpeb.teslaa.accessibility.AaAccessibilitySetupActivity.class));
+            return true;
+        });
+        bindSection("section_display", R.string.ui_display, true, savedInstanceState, "display_profile", "display_follow_car", "dpi", "resolution");
+        bindSection("section_audio", R.string.ui_audio, true, savedInstanceState, "useBT");
+        bindSection("section_automation", R.string.ui_automation_group, true, savedInstanceState, "automation_setup", "hotspot_enable_on_start", "hotspot_disable_on_stop");
+        bindSection("section_network", R.string.ui_network, true, savedInstanceState, "pair_browser", "scan_browser_qr", "scan_browser_image", "forget_browser", "usevpn");
+        bindSection("advanced_options", R.string.ui_advanced, it.cpeb.teslaa.MainActivity.advancedSettingsVisible(), savedInstanceState, "import_aa_cert", "import_browser_cert", "crt_url", "local_headunit", "rootwifi", "rootconnectivity", "showdebug");
+        bindDisplayProfiles();
+        androidx.preference.SwitchPreferenceCompat trust = findPreference("trusted_browser_only");
+        androidx.preference.SwitchPreferenceCompat follow = findPreference("display_follow_car");
+        follow.setEnabled(!trust.isChecked());
+        trust.setOnPreferenceChangeListener((preference, value) -> {
+            boolean required = Boolean.TRUE.equals(value);
+            if (required) follow.setChecked(true);
+            follow.setEnabled(!required);
+            return true;
+        });
+        Preference pairing = findPreference("pair_browser");
+        pairing.setOnPreferenceClickListener(preference -> {
+            it.cpeb.teslaa.session.SessionController.Snapshot s =
+                    it.cpeb.teslaa.session.SessionRuntime.controller().snapshot();
+            String code = s.state == it.cpeb.teslaa.session.SessionController.State.STARTING && s.browserHttpAt < 0
+                    ? it.cpeb.teslaa.services.BrowserTrust.issueCode(s.generation) : null;
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.browser_pair_title)
+                    .setMessage(code == null ? getString(R.string.browser_pair_unavailable)
+                            : getString(R.string.browser_pair_code, code))
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return true;
+        });
+        findPreference("scan_browser_qr").setOnPreferenceClickListener(preference -> {
+            scanBrowserQr();
+            return true;
+        });
+        findPreference("scan_browser_image").setOnPreferenceClickListener(preference -> {
+            qrImagePicker.launch("image/*");
+            return true;
+        });
+        findPreference("forget_browser").setOnPreferenceClickListener(preference -> {
+            showBrowserTrustRemoval();
+            return true;
+        });
 
         if (bluetoothDevicesPreference != null) {
 
@@ -83,6 +256,7 @@ public class MainPreferenceFragment extends PreferenceFragmentCompat implements 
                 EmptyListPreference bluetoothDevicesPref = (EmptyListPreference) preference;
                 bluetoothDevicesPref.setValues((Set<String>) newValue);
                 setBluetoothDevicesSummary(bluetoothDevicesPref);
+                bindDisplayProfiles();
                 return true;
             });
 
@@ -90,155 +264,148 @@ public class MainPreferenceFragment extends PreferenceFragmentCompat implements 
         }
 
 
-        Preference startServiceManuallyPreference = preferenceScreen.findPreference("start_service_manually");
-        if (startServiceManuallyPreference != null) {
-            startServiceManuallyPreference.setOnPreferenceClickListener(preference -> {
-                Context context = getContext();
-                Intent wifiServiceIntent = new Intent(context, TransporterService.class);
-
-                if (context != null) {
-                    context.startForegroundService(wifiServiceIntent);
-                }
-
-                return true;
-            });
-        }
-
+        Preference aaCert = preferenceScreen.findPreference("import_aa_cert");
+        if (aaCert != null) aaCert.setOnPreferenceClickListener(pref -> {
+            importHeadunit = true;
+            certificatePicker.launch(new String[]{"*/*"});
+            return true;
+        });
+        Preference browserCert = preferenceScreen.findPreference("import_browser_cert");
+        if (browserCert != null) browserCert.setOnPreferenceClickListener(pref -> {
+            importHeadunit = false;
+            certificatePicker.launch(new String[]{"*/*"});
+            return true;
+        });
         updateNoVpnString();
-
-
-       /* preferenceScreen.findPreference("helpButtons").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
-            @Override
-            public boolean onPreferenceClick(Preference preference) {
-                watchYoutubeVideo("03bJd3l9XUc");
-                return false;
-            }
-        });*/
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            requestPermissionLauncher.launch(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS});
-        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            requestPermissionLauncher.launch(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT});
-        else
-            requestPermissionLauncher.launch(new String[]{Manifest.permission.RECORD_AUDIO});
-
         return v;
     }
-
-    public void requestDrawOverlays(int msg) {
-
-
-        if (!alertDialogOpen) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity(), R.style.AppDialogTheme);
-
-            builder.setTitle(getActivity().getResources().getString(R.string.alert_permission_denied_title));
-            builder.setMessage(getActivity().getResources().getString(msg));
-            builder.setPositiveButton("OK", (dialog, id) -> {
-
-                Intent intent;
-                if (msg == R.string.alert_need_draw_over_other_apps)
-                    intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).setData(Uri.parse("package:" + getActivity().getPackageName()));
-                else
-                    intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).setData(Uri.parse("package:" + getActivity().getPackageName()));
-
-
-                getActivity().startActivityForResult(intent, msg);
-                dialog.dismiss();
-            });
-            builder.setOnDismissListener(dialog -> alertDialogOpen = false);
-            alertDialogOpen = true;
-            builder.show();
-        }
-
-    }
-
 
     @Override
     public void onResume() {
         super.onResume();
+        refreshCredentialSummaries();
         PreferenceScreen preferenceScreen = getPreferenceScreen();
 
         MultiSelectListPreference bluetoothDevices = preferenceScreen.findPreference("selected_bluetooth_devices");
         tryPopulateBluetoothDevices((EmptyListPreference) bluetoothDevicesPreference);
         setBluetoothDevicesSummary(bluetoothDevices);
         updatePermissionsStatusPreference();
+        bindDisplayProfiles();
 
 
     }
 
+
+    private void refreshCredentialSummaries() {
+        Preference aa = findPreference("import_aa_cert");
+        Preference browser = findPreference("import_browser_cert");
+        if (aa != null) aa.setSummary(getString(it.cpeb.teslaa.sslhelpers.sslEngineBuilder.hasAaIdentity(requireContext())
+                ? R.string.credential_present : R.string.credential_missing) + "\n" + getString(R.string.import_aa_cert_summary));
+        if (browser != null) browser.setSummary(getString(it.cpeb.teslaa.sslhelpers.CertManager.hasBrowserIdentity(requireContext())
+                ? R.string.credential_present : R.string.credential_missing) + "\n" + getString(R.string.import_browser_cert_summary));
+    }
 
     protected void updatePermissionsStatusPreference() {
-        PreferenceScreen preferenceScreen = getPreferenceScreen();
-        Preference permissionsStatusPreference = preferenceScreen.findPreference("permissions_status");
-        if (permissionsStatusPreference != null) {
-
-            if (getPermission(false)) {
-                permissionsStatusPreference.setTitle(getString(R.string.status_all_permissions_granted));
-                permissionsStatusPreference.setIcon(R.drawable.ic_green_done_24);
-            } else {
-                permissionsStatusPreference.setTitle(getString(R.string.status_denied_permissions));
-                permissionsStatusPreference.setIcon(R.drawable.ic_red_report_problem_24);
-                permissionsStatusPreference.setOnPreferenceClickListener(preference -> {
-                    getPermission(true);
-                    return true;
-                });
-                getPermission(true);
-            }
-
-
-        }
-    }
-
-
-    private ActivityResultLauncher<String[]> requestPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), permission -> {
-
-                permission.entrySet().forEach(entry -> {
-                    System.out.println("Key : " + entry.getKey() + " Value : " + entry.getValue());
-                    if (!entry.getValue()) {
-                        if (ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), entry.getKey()))
-                            ActivityCompat.requestPermissions(getActivity(), new String[]{entry.getKey()}, 2);
-
-                        else {
-                            if (!entry.getValue() && entry.getKey() == Manifest.permission.BLUETOOTH_CONNECT)
-                                setBluetoothDevicesSummary(null);
-                        }
-                    } else
-                        tryPopulateBluetoothDevices((MultiSelectListPreference) bluetoothDevicesPreference);
-                });
-
-            });
-
-
-    private boolean getPermission(boolean show) {
-
-        if (Settings.canDrawOverlays(getContext()) && Settings.System.canWrite(getContext())
-            //&& ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            //&& (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
-        )
+        Preference permission = findPreference("permissions_status");
+        if (permission == null) return;
+        boolean granted = it.cpeb.teslaa.session.PermissionSetupActivity.missingRuntime(requireContext()).length == 0;
+        permission.setTitle(granted ? R.string.status_all_permissions_granted : R.string.status_denied_permissions);
+        permission.setIcon(granted ? R.drawable.ic_green_done_24 : R.drawable.ic_red_report_problem_24);
+        permission.setOnPreferenceClickListener(p -> {
+            startActivity(new Intent(requireContext(), it.cpeb.teslaa.session.PermissionSetupActivity.class));
             return true;
-        else if (!show)
-            return false;
-        // else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-        //requestPermissionLauncher.launch(new String[]{Manifest.permission.BLUETOOTH_CONNECT});
-        //   return false;
-        //} else if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-        ////  requestPermissionLauncher.launch(new String[]{Manifest.permission.RECORD_AUDIO});
-            //return false;
-            //}
-        else if (!Settings.canDrawOverlays(getContext())) {
-            requestDrawOverlays(R.string.alert_need_draw_over_other_apps);
-            return false;
-        } else {
-            requestDrawOverlays(R.string.System_settings_desc);
-            return false;
-        }
-
+        });
     }
 
+    private void bindDisplayProfiles() {
+        SharedPreferences prefs = getPreferenceManager().getSharedPreferences();
+        androidx.preference.ListPreference profile = findPreference("display_profile");
+        androidx.preference.ListPreference mode = findPreference("resolution");
+        androidx.preference.ListPreference dpi = findPreference("dpi");
+        if (profile == null || mode == null || dpi == null) return;
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<String> values = new java.util.ArrayList<>();
+        labels.add(getString(R.string.display_default)); values.add("default");
+        java.util.Set<String> cars = prefs.getStringSet("selected_bluetooth_devices", java.util.Collections.emptySet());
+        java.util.Map<String,String> names = new java.util.HashMap<>();
+        try {
+            android.bluetooth.BluetoothManager manager = requireContext().getSystemService(android.bluetooth.BluetoothManager.class);
+            if (manager != null && manager.getAdapter() != null
+                    && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        || ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.BLUETOOTH_CONNECT)
+                            == PackageManager.PERMISSION_GRANTED)) {
+                for (android.bluetooth.BluetoothDevice car : manager.getAdapter().getBondedDevices())
+                    names.put(car.getAddress(), car.getName());
+            }
+        } catch (SecurityException denied) { /* Permission can be revoked during lookup. Keep saved profiles usable. */ }
+        catch (RuntimeException unavailable) { /* Keep saved profiles usable. */ }
+        java.util.Set<String> available = new java.util.TreeSet<>(cars);
+        String selected = it.cpeb.teslaa.helpers.video.DisplaySettings.profile(prefs);
+        if (!"default".equals(selected)) available.add(selected);
+        for (String car : available) { values.add(car); labels.add(names.get(car) == null ? car : names.get(car)); }
+        profile.setEntries(labels.toArray(new String[0]));
+        profile.setEntryValues(values.toArray(new String[0]));
+        profile.setValue(selected);
+        mode.setPersistent(false);
+        mode.setValue(it.cpeb.teslaa.helpers.video.DisplaySettings.mode(prefs));
+        dpi.setPersistent(false);
+        bindDpiOptions(dpi, prefs);
+        dpi.setSummaryProvider(preference -> {
+            int selectedDpi = it.cpeb.teslaa.helpers.video.DisplaySettings.dpi(prefs);
+            it.cpeb.teslaa.helpers.video.DisplaySettings.Snapshot active =
+                    it.cpeb.teslaa.helpers.video.DisplaySettings.active();
+            if (active != null && active.profile.equals(it.cpeb.teslaa.helpers.video.DisplaySettings.profile(prefs))
+                    && active.dpi != selectedDpi)
+                return getString(R.string.display_dpi_pending, selectedDpi, active.dpi);
+            return it.cpeb.teslaa.helpers.video.DisplaySettings.dpiPreference(prefs)
+                    == it.cpeb.teslaa.helpers.video.DisplaySettings.AUTO_DPI
+                    ? getString(R.string.display_dpi_auto_value, selectedDpi)
+                    : getString(R.string.display_dpi_value, selectedDpi);
+        });
+        mode.setOnPreferenceChangeListener((preference, value) -> {
+            it.cpeb.teslaa.helpers.video.DisplaySettings.mode(prefs, value.toString()); return true;
+        });
+        dpi.setOnPreferenceChangeListener((preference, value) -> {
+            it.cpeb.teslaa.session.SessionController controller = it.cpeb.teslaa.session.SessionRuntime.controller();
+            if (controller.snapshot().state == it.cpeb.teslaa.session.SessionController.State.STARTING
+                    && controller.projectionRevision() > 0) return false;
+            it.cpeb.teslaa.helpers.video.DisplaySettings.dpi(prefs, Integer.parseInt(value.toString()));
+            TransporterService.applySavedDpi(requireContext());
+            return true;
+        });
+        profile.setOnPreferenceChangeListener((preference, value) -> {
+            prefs.edit().putString("display_profile", value.toString()).apply();
+            mode.setValue(it.cpeb.teslaa.helpers.video.DisplaySettings.mode(prefs));
+            bindDpiOptions(dpi, prefs);
+            return true;
+        });
+    }
+
+    private void bindDpiOptions(androidx.preference.ListPreference dpi, SharedPreferences prefs) {
+        int selected = it.cpeb.teslaa.helpers.video.DisplaySettings.dpiPreference(prefs);
+        java.util.SortedSet<Integer> options = new java.util.TreeSet<>();
+        options.add(it.cpeb.teslaa.helpers.video.DisplaySettings.AUTO_DPI);
+        for (int value = it.cpeb.teslaa.helpers.video.DisplaySettings.MIN_DPI;
+                value <= it.cpeb.teslaa.helpers.video.DisplaySettings.MAX_DPI; value += 5)
+            options.add(value);
+        // Keep existing values from the old 1-DPI slider without rounding.
+        options.add(selected);
+        String[] labels = new String[options.size()];
+        String[] values = new String[options.size()];
+        int index = 0;
+        for (int value : options) {
+            labels[index] = value == it.cpeb.teslaa.helpers.video.DisplaySettings.AUTO_DPI
+                    ? getString(R.string.display_dpi_auto)
+                    : getString(R.string.display_dpi_value, value);
+            values[index++] = Integer.toString(value);
+        }
+        dpi.setEntries(labels);
+        dpi.setEntryValues(values);
+        dpi.setValue(Integer.toString(selected));
+    }
 
     protected void tryPopulateBluetoothDevices(MultiSelectListPreference preference) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-           // startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + BuildConfig.APPLICATION_ID)));
             return;
         }
 
@@ -304,13 +471,6 @@ public class MainPreferenceFragment extends PreferenceFragmentCompat implements 
                 bluetoothDevices.setSummary(R.string.settings_bluetooth_selected_bluetooth_devices_description);
             }
         }
-    }
-
-
-    @Override
-    public void onStop() {
-        super.onStop();
-
     }
 
 

@@ -1,0 +1,13 @@
+<resources>
+    <string name="accessibility_service_label">WebAA</string>
+    <string name="accessibility_service_description">За вашим запитом WebAA читає налаштування Android Auto і точки доступу та керує їхніми елементами. Вміст екрана залишається на пристрої.</string>
+    <string name="accessibility_stop_unconfirmed">WebAA зупинено, але зупинку сервера Android Auto не підтверджено. Ви можете зупинити його вручну.</string>
+    <string name="hotspot_automation_manual">Зміну стану точки доступу не підтверджено. Скористайтеся перемикачем у налаштуваннях Android.</string>
+    <string name="automation_setup_title">Автоматизація Android Auto і точки доступу</string>
+    <string name="automation_disclosure">Після натискання Start або Stop WebAA може читати й натискати елементи налаштувань Android Auto та, якщо ви окремо дозволите, головний перемикач точки доступу. Дії обмежені за часом. Вміст екрана залишається на пристрої. Дозволи Android і системні підтвердження залишаються під вашим контролем.</string>
+    <string name="automation_enabled">Автоматизацію WebAA увімкнено.</string>
+    <string name="automation_setup">Налаштувати автоматизацію Android Auto</string>
+    <string name="automation_hotspot_on">Автоматично вмикати точку доступу при запуску</string>
+    <string name="automation_hotspot_off">Автоматично вимикати точку доступу при зупинці</string>
+    <string name="error_accessibility_required">Увімкніть автоматизацію WebAA у спеціальних можливостях і повторіть спробу.</string>
+</resources>

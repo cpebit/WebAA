@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_profile">Профіль екрана</string>
+    <string name="display_default">Типовий екран</string>
+    <string name="display_follow_car">Обирати профіль при Bluetooth-підключенні авто</string>
+    <string name="display_follow_car_summary">Визначає вибране авто через Bluetooth і перевіряє A2DP/HFP перед запуском; короткий обрив не змінює профіль.</string>
+    <string name="display_diagnostics">Автомобіль: %1$s · %2$s (%3$s)\nПрофіль екрана: %4$s · браузер %5$d×%6$d · %7$s → %8$s / 30 FPS</string>
+    <string name="display_dpi_value">%1$d DPI</string>
+    <string name="display_dpi_pending">%1$d DPI · активне: %2$d · після наступного Start</string>
+</resources>

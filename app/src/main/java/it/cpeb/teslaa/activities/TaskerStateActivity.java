@@ -1,11 +1,7 @@
 package it.cpeb.teslaa.activities;
 
-import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
-import android.view.KeyEvent;
-import android.view.LayoutInflater;
-import android.view.View;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -33,13 +29,8 @@ public class TaskerStateActivity extends AppCompatActivity implements TaskerPlug
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LayoutInflater inflater = getLayoutInflater();
-
-        View view = inflater.inflate(R.layout.activity_tasker_state, null);
-
-        stateCheckbox = view.findViewById(R.id.checkboxSet);
-
-        setContentView(view.getRootView());
+        setContentView(R.layout.activity_tasker_state);
+        stateCheckbox = findViewById(R.id.checkboxSet);
 
         helper.onCreate();
 

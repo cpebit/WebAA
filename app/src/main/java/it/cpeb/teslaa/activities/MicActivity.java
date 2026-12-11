@@ -7,8 +7,6 @@ import static it.cpeb.teslaa.helpers.messageprocessors.MicMessage.FREQUENCY;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -19,213 +17,264 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.util.Log;
-import android.view.WindowManager;
-
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
-import androidx.core.app.ActivityCompat;
-
 import org.greenrobot.eventbus.EventBus;
-
 import java.nio.ByteBuffer;
-
 import it.cpeb.teslaa.R;
 import it.cpeb.teslaa.helpers.AAMessage;
-import it.cpeb.teslaa.helpers.audio.AudioPlayer;
+import it.cpeb.teslaa.session.SessionRuntime;
 
+/** The current AAP generation owns microphone requests and capture resources. */
 public class MicActivity extends Activity {
+    private static final String TAG = "MicActivity";
+    private static final int MIC_PERMISSION = 2;
+    private static final long ROUTE_TIMEOUT_MS = 8000;
+    private static final String REQUEST = "mic_request";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    public static volatile boolean micRunning;
+    private static MicActivity active;
+    // All request ownership and route transitions are confined to the main thread.
+    private static long requestedOwner = -1, requestSequence;
+    private static Runnable pendingOpen;
 
-    public static boolean micRunning;
-    private final static String TAG = "MicActivity";
+    private long owner = -1, request, projection;
     private AudioManager am;
-    private AudioRecord audiorecorder;
-    private boolean communicationDeviceSet = false;
-    private BroadcastReceiver rec = new BroadcastReceiver() {
-        @SuppressLint("MissingPermission")
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            int state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1);
-            Log.d(TAG, "Audio SCO state: " + state);
+    private volatile AudioRecord audiorecorder;
+    private boolean communicationDeviceSet, scoRequested, receiverRegistered, permissionRequested, started, closed;
+    private final Runnable routeTimeout = () -> { if (audiorecorder == null) stopRecording(); };
 
-            if (AudioManager.SCO_AUDIO_STATE_CONNECTED == state) {
-                unregisterReceiver(this);
-                startRecording(null);
+    public static void openForSession(Context context, long generation) {
+        Context app = context.getApplicationContext();
+        final long revision = SessionRuntime.controller().projectionRevision();
+        MAIN.post(() -> {
+            if (!SessionRuntime.active(generation) || revision != SessionRuntime.controller().projectionRevision()
+                    || SessionRuntime.controller().snapshot().state != it.cpeb.teslaa.session.SessionController.State.RUNNING
+                    || requestedOwner == generation) return;
+            cancelPendingOpen();
+            if (active != null) active.stopRecording();
+            requestedOwner = generation;
+            long token = ++requestSequence;
+            try {
+                app.startActivity(new Intent(app, MicActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(SessionRuntime.EXTRA_GENERATION, generation).putExtra(REQUEST, token));
+                pendingOpen = () -> {
+                    pendingOpen = null;
+                    if (requestedOwner == generation && requestSequence == token && active == null)
+                        requestedOwner = -1;
+                };
+                MAIN.postDelayed(pendingOpen, ROUTE_TIMEOUT_MS);
+            } catch (RuntimeException unavailable) {
+                requestedOwner = -1;
+                Log.w(TAG, "Microphone activity unavailable", unavailable);
+            }
+        });
+    }
+
+    private static void cancelPendingOpen() {
+        if (pendingOpen != null) MAIN.removeCallbacks(pendingOpen);
+        pendingOpen = null;
+    }
+
+    public static void stopActive() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(MicActivity::stopActive); return; }
+        cancelPendingOpen();
+        requestedOwner = -1;
+        ++requestSequence;
+        if (active != null) active.stopRecording();
+    }
+
+    public static void stopForSession(long generation) {
+        MAIN.post(() -> {
+            if (requestedOwner == generation) stopActive();
+        });
+    }
+
+    private boolean valid() {
+        return !closed && active == this && requestedOwner == owner
+                && request == requestSequence && SessionRuntime.active(owner)
+                && projection == SessionRuntime.controller().projectionRevision();
+    }
+
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        @Override public void onReceive(Context context, Intent intent) {
+            if (valid() && intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
+                    == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                unregisterSco();
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                    startRecording(null);
+                else stopRecording();
             }
         }
     };
 
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if ("it.cpeb.teslaa.STOP".equalsIgnoreCase(intent.getAction())) {
-            micRunning = false;
-            try {
-                if (audiorecorder != null)
-                    audiorecorder.stop();
-                Log.d(TAG, "Call Release");
-            } catch (IllegalStateException e) {
-                e.printStackTrace();
-            }
-            if (audiorecorder != null)
-                audiorecorder.release();
-            if (am != null) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-                    am.stopBluetoothSco();
-            }
-
-
-            finish();
+    @Override protected void onCreate(@Nullable Bundle saved) {
+        super.onCreate(saved);
+        owner = getIntent().getLongExtra(SessionRuntime.EXTRA_GENERATION, -1);
+        request = getIntent().getLongExtra(REQUEST, -1);
+        projection = SessionRuntime.controller().projectionRevision();
+        if (requestedOwner != owner || requestSequence != request || !SessionRuntime.active(owner)) {
+            finish(); return;
         }
-    }
-
-    @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        if ("it.cpeb.teslaa.STOP".equalsIgnoreCase(getIntent().getAction()))
-            finish();
-
+        cancelPendingOpen();
+        if (active != null && active != this) active.stopRecording();
+        active = this;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         } else {
-            KeyguardManager keyguardManager = getSystemService(KeyguardManager.class);
-            keyguardManager.requestDismissKeyguard(this, null);
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    | WindowManager.LayoutParams.FLAG_FULLSCREEN
-                    | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                    | WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON);
-
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         setContentView(R.layout.mic);
     }
 
-    @Override
-    protected void onResume() {
-
+    @Override protected void onResume() {
         super.onResume();
-        if (micRunning)
-            return;
-        am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        micRunning = true;
-
-
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            if (ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)) {
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO}, 2);
-            } else {
-                AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.AppDialogTheme);
-
-                builder.setTitle(getResources().getString(R.string.alert_permission_denied_title));
-                builder.setMessage(getResources().getString(R.string.alert_need_mic));
-                builder.setPositiveButton("OK", (dialog, id) -> {
-                    dialog.dismiss();
-                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    Uri uri = Uri.fromParts("package", getPackageName(), null);
-                    intent.setData(uri);
-                    startActivity(intent);
-                });
-                builder.show();
-            }
+        if (!valid()) { finish(); return; }
+        if (started || permissionRequested) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionRequested = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
             return;
         }
-
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // API 34+
-            Log.d(TAG, "Attempting to set Bluetooth device using setCommunicationDevice");
-
-            for (AudioDeviceInfo device : am.getAvailableCommunicationDevices()) {
-
-                if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                    boolean success = am.setCommunicationDevice(device);
-                    Log.d(TAG, "Set communication device result: " + success);
-                    if (success) {
-                        communicationDeviceSet = true;
-                        AudioPlayer.setRouting(am, true);
-                        startRecording(device);
-                    } else {
-                        Log.e(TAG, "Failed to set Bluetooth SCO as communication device.");
-                    }
-                    break;
-                }
-            }
-        } else {
-            registerReceiver(rec, new IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED));
-            Log.d(TAG, "starting bluetooth");
-            am.startBluetoothSco();
-        }
-
-
+        startRoute();
     }
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        try {
-            unregisterReceiver(rec);
-        } catch (Exception e) {
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code != MIC_PERMISSION) return;
+        permissionRequested = false;
+        if (!valid() || grants.length == 0 || grants[0] != PackageManager.PERMISSION_GRANTED) {
+            stopRecording(); return;
         }
+        startRoute();
+    }
 
+    @SuppressLint("MissingPermission")
+    private void startRoute() {
+        if (!valid() || started) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopRecording(); return;
+        }
+        started = true;
+        am = getSystemService(AudioManager.class);
+        if (am == null) { stopRecording(); return; }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                for (AudioDeviceInfo device : am.getAvailableCommunicationDevices()) {
+                    if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                        if (am.setCommunicationDevice(device)) {
+                            communicationDeviceSet = true;
+                            startRecording(device);
+                            return;
+                        }
+                        break;
+                    }
+                }
+                Log.w(TAG, "Bluetooth communication route unavailable");
+                stopRecording();
+            } else {
+                receiverRegistered = true;
+                registerReceiver(receiver, new IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED));
+                scoRequested = true;
+                am.startBluetoothSco();
+                MAIN.postDelayed(routeTimeout, ROUTE_TIMEOUT_MS);
+            }
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Microphone route failed", failure);
+            stopRecording();
+        }
+    }
+
+    private void unregisterSco() {
+        if (!receiverRegistered) return;
+        receiverRegistered = false;
+        try { unregisterReceiver(receiver); } catch (IllegalArgumentException ignored) { }
     }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private void startRecording(AudioDeviceInfo audioDeviceInfo) {
-        int bufferSize = AudioRecord.getMinBufferSize(FREQUENCY, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-
-        audiorecorder = new AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.UNPROCESSED)
-
-                .setAudioFormat(new AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(16000)
-                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                        .build())
-                .setBufferSizeInBytes(bufferSize)
-                .build();
-
-        audiorecorder.setPreferredDevice(audioDeviceInfo);
-        Thread t = new Thread(() -> {
-            try {
-                audiorecorder.startRecording();
-                while (micRunning) {
-                    byte[] tempBuffer = new byte[bufferSize];
-                    audiorecorder.read(tempBuffer, 0, bufferSize);
-                    sendMicData(tempBuffer);
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            } finally {
-                if (communicationDeviceSet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    Log.i(TAG, "clearing communication device");
-                    am.clearCommunicationDevice();
-                    AudioPlayer.setRouting(am, false);
-                }
-            }
-        });
-        t.setPriority(Thread.MIN_PRIORITY);
-        t.start();
+    private void startRecording(AudioDeviceInfo device) {
+        if (!valid() || audiorecorder != null) return;
+        MAIN.removeCallbacks(routeTimeout);
+        int size = AudioRecord.getMinBufferSize(FREQUENCY, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT);
+        if (size <= 0) { stopRecording(); return; }
+        try {
+            AudioRecord recorder = new AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.UNPROCESSED)
+                    .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(FREQUENCY).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
+                    .setBufferSizeInBytes(size).build();
+            audiorecorder = recorder;
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) { stopRecording(); return; }
+            if (device != null) recorder.setPreferredDevice(device);
+            Thread worker = new Thread(() -> record(recorder, size), "WebAA-microphone");
+            worker.setPriority(Thread.MIN_PRIORITY);
+            worker.start();
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Microphone capture failed", failure);
+            stopRecording();
+        }
     }
 
-    private void sendMicData(byte[] ba) {
+    private void record(AudioRecord recorder, int size) {
         try {
-            ByteBuffer temp = ByteBuffer.allocate(ba.length + 10);
-            temp.put(new byte[]{0, 0});
-            temp.putLong(SystemClock.currentThreadTimeMillis());
-            temp.put(ba);
-            Log.d("Mic", "Send mic data to phone");
-            AAMessage aamsg = new AAMessage(MICCHANNEL, FLAG_ALL, 0, temp.array());
-            EventBus.getDefault().post(aamsg);
-        } catch (Exception e) {
-            e.printStackTrace();
+            if (audiorecorder != recorder || !SessionRuntime.active(owner)) return;
+            recorder.startRecording();
+            if (audiorecorder != recorder || !SessionRuntime.active(owner)) return;
+            MAIN.post(() -> { if (audiorecorder == recorder && valid()) micRunning = true; });
+            byte[] buffer = new byte[size];
+            while (audiorecorder == recorder && SessionRuntime.active(owner)) {
+                int read = recorder.read(buffer, 0, size);
+                if (read < 0) break;
+                if (read > 0 && audiorecorder == recorder && SessionRuntime.active(owner)) {
+                    ByteBuffer packet = ByteBuffer.allocate(read + 10);
+                    packet.putShort((short) 0).putLong(SystemClock.currentThreadTimeMillis()).put(buffer, 0, read);
+                    EventBus.getDefault().post(new AAMessage(MICCHANNEL, FLAG_ALL, 0, packet.array()).forProjection(projection));
+                }
+            }
+        } catch (RuntimeException failure) {
+            if (audiorecorder == recorder) Log.w(TAG, "Microphone read failed", failure);
+        } finally {
+            MAIN.post(() -> { if (audiorecorder == recorder) stopRecording(); });
         }
+    }
+
+    private void releaseCapture() {
+        if (closed) return;
+        closed = true;
+        MAIN.removeCallbacks(routeTimeout);
+        unregisterSco();
+        AudioRecord recorder = audiorecorder;
+        audiorecorder = null;
+        if (recorder != null) {
+            try { recorder.stop(); } catch (RuntimeException ignored) { }
+            try { recorder.release(); } catch (RuntimeException failure) { Log.w(TAG, "Microphone release failed", failure); }
+        }
+        if (am != null) {
+            try {
+                if (communicationDeviceSet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                    am.clearCommunicationDevice();
+                else if (scoRequested) am.stopBluetoothSco();
+            } catch (RuntimeException failure) { Log.w(TAG, "Microphone route release failed", failure); }
+        }
+        communicationDeviceSet = scoRequested = false;
+        if (active == this) { active = null; micRunning = false; }
+        if (requestedOwner == owner && requestSequence == request) requestedOwner = -1;
+    }
+
+    private void stopRecording() { releaseCapture(); if (!isFinishing()) finish(); }
+
+    @Override protected void onDestroy() {
+        releaseCapture();
+        super.onDestroy();
     }
 }

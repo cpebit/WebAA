@@ -34,48 +34,19 @@ is not part of this release. To run your own you need:
   `app/src/main/java/it/cpeb/teslaa/helpers/SettingConsts.java` and rebuild;
 - the API URL in `frontend/src/main.js` (`urlToFetch`) changed to your API domain.
 
-## Android Auto certificate (required, not included)
+## TLS identities (developer provisioned, not user setup)
 
-To talk to Android Auto on the phone, WebAA acts as a head unit, and the TLS handshake needs a
-head unit certificate and private key. **No certificate is shipped in this repository.** You have
-to provide your own, otherwise the connection stops with a "No Android Auto certificate found" message.
+The private engineering candidate uses the public AASDK Head Unit identity at pinned revision `9bf6adf933665dee26532201719fac14a047ccf1` (documented by its upstream project as the default identity), plus the existing WebAA browser TLS provisioning endpoint. This is an explicitly selected private compatibility test, not a claim of permission to redistribute a vendor identity. Public distribution requires a separate rights and security review.
 
-Where to get one:
+Run `bash tools/provision-identities.sh` before building (requires Git, curl, OpenSSL; use Git Bash on Windows). It writes only generated resources under `app/build/generated/webaa-identities/res/raw`. Optional developer inputs `WEBAA_AA_P12` and `WEBAA_BROWSER_P12` may point to provisioned identities in the documented PKCS#12 formats. The build verifies both identities, and the APK includes the files automatically. No previous APK, AASDK native library, or end-user certificate import is needed. The browser identity refreshes using the existing HTTPS endpoint; invalid downloads never replace the last valid copy. If the browser host changes, its certificate and renewal URL must also change.
 
-- Use your own head unit certificate, if you have one.
-- Look at other open-source Android Auto projects that publish one, for example
-  [aasdk](https://github.com/opencardev/aasdk) / [OpenAuto](https://github.com/opencardev/openauto)
-  (`cert/headunit.crt` and `cert/headunit.key`, also embedded in `src/Messenger/Cryptor.cpp`),
-  or other head unit projects.
-
-Make sure you are allowed to use whatever certificate you pick.
-
-### Installing the certificate
-
-WebAA expects a PKCS#12 file named `aa_cert.p12`, protected with the password `webaa`.
-Convert a PEM certificate and key with OpenSSL:
-
-```
-openssl pkcs12 -export -legacy -in headunit.crt -inkey headunit.key -out aa_cert.p12 -passout pass:webaa
-```
-
-(`-legacy` keeps the file readable on older Android versions; drop it if your OpenSSL is 1.x.)
-
-Copy the file to the app's folder on the phone running WebAA:
-
-```
-adb push aa_cert.p12 /sdcard/Android/data/it.cpeb.webaa/files/aa_cert.p12
-```
-
-Start the app once before copying so the folder exists. If you change the `applicationId`, the
-folder name changes with it. The file name and password are defined in
-`app/src/main/java/it/cpeb/teslaa/sslhelpers/sslEngineBuilder.java`.
+The public source tree does not contain private keys. Bundled identities are extractable from APKs: this candidate is not suitable for public distribution until a proper credential policy and browser TLS infrastructure are established.
 
 ## Building it yourself
 
 ### What you need
 
-- **JDK 17** (the JDK bundled with recent Android Studio versions works)
+- **JDK 21** for Android 36 Robolectric tests (application source and bytecode remain Java 17)
 - **Android SDK** with platform **API 36** and its build tools. The easiest way is to install
   [Android Studio](https://developer.android.com/studio), which installs both.
 - An internet connection for the first build. Gradle 8.11.1 (via the wrapper), the Android Gradle
@@ -103,9 +74,9 @@ If Gradle can't find the SDK, create `local.properties` in the project root cont
 `sdk.dir=/path/to/Android/Sdk`.
 
 The APK ends up in `app/build/outputs/apk/germanstore/debug/` and can be installed with
-`adb install -r <apk>`. Then install your certificate as described above.
+`adb install -r <apk>`. The two identities must already be provisioned by the developer build step.
 
-The installed app is `it.cpeb.webaa`, minimum Android 8.0 (API 26).
+The isolated debug app is `it.cpeb.webaa.upstreamtest`, minimum Android 8.0 (API 26).
 
 ### Release builds
 
@@ -121,3 +92,26 @@ keyPassword=...
 ```
 
 Never commit your keystore or `keystore.properties`.
+
+
+## Community development baseline
+
+Imported from cpebit/WebAA commit 160b0b5a3377baaff02cc4c336106e4f76507171. The original authorship is preserved. This private development branch provisions both identities as generated build inputs, without committing private keys. Do not publish this repository or its historical objects as a public fork. License and credential redistribution must be clarified before public release. This branch includes the PR29 dashboard and session controls adapted to the author’s source. Vehicle compatibility still requires a physical test.
+
+### Recent Android Auto versions
+
+The default connection mode is now the local developer Headunit Server. Turn on the hotspot and tap Start in the dashboard. If the developer Headunit Server is not already running, enable it in Android Auto developer settings or explicitly enable WebAA’s optional Accessibility automation. The local route starts the HTTPS, VPN and WebSocket services first, then waits for the first valid browser viewport before opening 127.0.0.1:5277. The AAP retry window is 30 seconds from that point, not from the time spent waiting for the browser. Stop remains available while waiting; the legacy route is unchanged. Legacy wireless startup is optional. No Accessibility or ADB automation is required for this manual baseline. Browser viewport updates are normalized using DPR when provided. The first local browser observation configures the current AAP session; subsequent resizes preserve negotiated geometry and update the next session. The hosted frontend must also be updated for DPR-aware, non-cropping live layout; an old androidwheels.com page can omit DPR.
+
+### Isolated engineering test APK
+
+The debug variant uses application ID `it.cpeb.webaa.upstreamtest` so it does not replace PR29. Stop PR29 before testing; the two apps cannot own the same ports or VPN simultaneously. The developer-provisioned identities are bundled automatically. Manual import is an advanced fallback only. Use the dashboard to start and stop a session; optional Accessibility automation can enable the AA server and hotspot after consent. For the bundled DPR-aware frontend, use `https://api.androidwheels.com:8081/` only if this API hostname resolves to the phone and has a matching valid TLS identity. This candidate includes the PR29 dashboard, session lifecycle, Bluetooth triggers, per-car display profiles, diagnostics and optional Accessibility controls; it does not replace the existing PR29 app. Test only while parked.
+
+### Video modes
+
+Smart Auto (default for new installations), 720p and 1080p are supported. Existing 480p preferences migrate to 720p. Smart Auto selects the codec from the first browser viewport before local AAP discovery, using the PR29 sizing policy; the legacy route can use its remembered viewport. Geometry and codec remain fixed until the next Start. Protobuf wire enum values are unchanged. The updated browser rejects unsupported modes rather than treating them as 480p.
+
+### Browser source of truth
+
+Edit browser code only in `frontend/src`. Gradle generates the Android raw resources from it at build time, adapting the local API endpoint, Android resource names and inline styles without maintaining a second JS implementation. The hosted frontend must be deployed separately.
+
+Optimization and release gates: [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md).

@@ -191,7 +191,7 @@ public class IPv4Header {
     }
 
     public String getDestinationStringIp() {
-        return String.format("%d.%d.%d.%d",
+        return String.format(java.util.Locale.ROOT, "%d.%d.%d.%d",
                 (destinationIP & 0xff),
                 (destinationIP >> 8 & 0xff),
                 (destinationIP >> 16 & 0xff),

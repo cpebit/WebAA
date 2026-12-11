@@ -1,142 +1,51 @@
 package it.cpeb.teslaa;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.net.VpnService;
 import android.os.Bundle;
-import android.provider.Settings;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.Toolbar;
 import androidx.preference.PreferenceManager;
-import androidx.work.BackoffPolicy;
-import androidx.work.Constraints;
-import androidx.work.ExistingPeriodicWorkPolicy;
-import androidx.work.NetworkType;
-import androidx.work.PeriodicWorkRequest;
-import androidx.work.WorkManager;
-
-import org.greenrobot.eventbus.EventBus;
-
-import java.time.Duration;
-import java.util.concurrent.TimeUnit;
-
-import it.cpeb.teslaa.helpers.Log;
-import it.cpeb.teslaa.sslhelpers.CertUpdateWorker;
-
 
 public class MainActivity extends AppCompatActivity {
-    private static final String TAG = "HUR-MAIN";
-    private AlertDialog mDialog;
+    // UI visibility only. Never use this process-local flag for authorization.
+    private static boolean advancedSettingsVisible;
 
-
-    @Override
-    public void onResume() {
-        super.onResume();
-
-
-    }
+    public static boolean advancedSettingsVisible() { return advancedSettingsVisible; }
+    public static void revealAdvancedSettings() { advancedSettingsVisible = true; }
 
     @Override
     protected void attachBaseContext(Context base) {
-        super.attachBaseContext(base);
+        super.attachBaseContext(it.cpeb.teslaa.session.SessionLanguage.context(base));
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
         AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
-        Log.d("HU-MAIN", "on Create");
 
-        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
-        int hires = Integer.parseInt(sp.getString("resolution", "1"));
-        System.out.println("res: " + hires);
-        /*if (hires==2)
-            sp.edit().putString("resolution","1").commit();*/
-
+        it.cpeb.teslaa.helpers.video.ScreenCalc.migrateMode(
+                PreferenceManager.getDefaultSharedPreferences(this));
 
         super.onCreate(savedInstanceState);
 
-
         setContentView(R.layout.activity_main);
-        getVpnService();
-        setupCertUpdater();
 
         // Set the toolbar as the action bar
         // On Android 15+, the notch completely messes everything up, this fixes it somehow
         Toolbar toolbar = findViewById(R.id.app_toolbar);
         setSupportActionBar(toolbar);
+        toolbar.setTitle(R.string.ui_settings);
+        toolbar.setNavigationIcon(R.drawable.ui_arrow_back);
+        toolbar.setNavigationContentDescription(android.R.string.cancel);
+        toolbar.setNavigationOnClickListener(view -> finish());
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_layout), (view, windowInsets) -> {
+            androidx.core.graphics.Insets bars = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return androidx.core.view.WindowInsetsCompat.CONSUMED;
+        });
     }
-
-    private void setupCertUpdater() {
-        Constraints constraints = new Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.UNMETERED)
-                .setRequiresBatteryNotLow(true)
-                .build();
-
-        PeriodicWorkRequest updateCertRequest =
-                new PeriodicWorkRequest.Builder(CertUpdateWorker.class, 1, TimeUnit.DAYS)
-                        .setConstraints(constraints)
-                        .setBackoffCriteria(BackoffPolicy.LINEAR, Duration.ofHours(1))
-                        .build();
-
-
-        WorkManager.getInstance(getApplicationContext()).
-                enqueueUniquePeriodicWork(CertUpdateWorker.WORK_NAME,
-                        ExistingPeriodicWorkPolicy.KEEP,
-                        updateCertRequest
-                );
-    }
-
-
-    private void getVpnService() {
-
-        if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean("usevpn", true))
-            return;
-        Intent vpnintent = VpnService.prepare(getApplicationContext());
-        if (vpnintent != null) {
-            startActivityForResult(vpnintent, 0);
-        } else {
-            onActivityResult(0, RESULT_OK, null);
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        Log.d("HU-MAIN", "on Destroy");
-
-    }
-
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        EventBus.getDefault().unregister(this);
-
-    }
-
-
-    @SuppressLint("NewApi")
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 1 && Settings.System.canWrite(this)) {
-            Log.d("TAG", "MainActivity.CODE_WRITE_SETTINGS_PERMISSION success");
-            //do your code
-        }
-
-        if (requestCode == 0 && resultCode != RESULT_OK) {
-            getVpnService();
-        }
-        if (requestCode == 2 && resultCode != RESULT_OK) {
-
-        }
-    }
-
 
 }

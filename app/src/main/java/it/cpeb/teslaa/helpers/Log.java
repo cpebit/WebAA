@@ -1,139 +1,139 @@
 package it.cpeb.teslaa.helpers;
 
 import static it.cpeb.teslaa.helpers.Constants.filename;
-
 import android.content.Context;
-
-import androidx.core.content.FileProvider;
 import androidx.preference.PreferenceManager;
-
+import it.cpeb.teslaa.BuildConfig;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.text.DateFormat;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 
-public class Log {
-    private static boolean mSave;
+/** App-private, bounded journal; explicit user export only. */
+public final class Log {
+    private static final long MAX_BYTES = 2L * 1024 * 1024;
+    private static File journal;
     private static FileOutputStream outputstream;
+    private static long bytesWritten;
+    private static final SimpleDateFormat timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT);
 
+    private Log() {}
 
-    public static void openFile(Context context) {
-        android.util.Log.d("HU", "openFile called");
-        mSave = PreferenceManager.getDefaultSharedPreferences(context).getBoolean("enabledebug", false);
-        if (!mSave) {
-            File file = new File(context.getFilesDir(), filename);
-            if (file.exists())
-                file.delete();
-            return;
-        }
+    public static synchronized void openFile(Context context) {
+        // Acceptance journals are independent of ART's debuggable manifest flag.
+        if (!BuildConfig.PRIVATE_TEST_JOURNAL && !BuildConfig.DEBUG && !PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean("enabledebug", false)) return;
+        if (outputstream != null) return;
+        journal = new File(context.getFilesDir(), filename);
         try {
-            android.util.Log.d("HU", "Have permission, creating file...");
-            File file = new File(context.getFilesDir(), filename);
-
-            try {
-                if (!file.exists())
-                    file.createNewFile();
-
-                Log.outputstream = context.openFileOutput(filename, Context.MODE_APPEND);
-            } catch (Exception E) {
-                android.util.Log.e("Logger", E.getLocalizedMessage());
-            }
-        } catch (Exception e) {
-            android.util.Log.d("HU", "No permission");
+            outputstream = new FileOutputStream(journal, true);
+            bytesWritten = journal.length();
+            save("DIAG", "I", "Build=" + BuildConfig.VERSION_NAME + " package=" + context.getPackageName()
+                    + " PID=" + android.os.Process.myPid() + " revision=" + BuildConfig.SOURCE_REVISION, "");
+        } catch (IOException failure) {
+            close();
+            android.util.Log.w("DIAG", "Cannot open private journal", failure);
         }
-
     }
 
-    public static android.net.Uri getBugReport(Context context) { // ToDo change log location, save localy then email.
-
-        try {
-
-
-            File file = new File(context.getFilesDir(), filename);
-
-            try {
-                if (!file.exists())
-                    return null;
-                File logfile = context.getFileStreamPath(filename);
-                return FileProvider.getUriForFile(context, "gb.xxy.hr", logfile);
-            } catch (Exception E) {
-                android.util.Log.e("Logger", E.getLocalizedMessage());
-            }
-        } catch (Exception e) {
-            android.util.Log.d("HU", "No permission");
-        }
-
-        return null;
-    }
-
-    public static void close() {
-        try {
-            if (outputstream != null) {
-                outputstream.close();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
+    public static synchronized void close() {
+        if (outputstream != null) {
+            try { outputstream.close(); }
+            catch (IOException ignored) { }
             outputstream = null;
         }
     }
 
-    public static void d(String tag, String text) {
-        if (mSave)
-            save(tag, "D", text, "");
-        android.util.Log.d(tag, text);
+    private static File previous(File file) {
+        return new File(file.getParentFile(), file.getName() + ".previous");
     }
 
-    public static void e(String tag, String text) {
-        e(tag, text, null);
-    }
-
-    public static void e(String tag, String text, Throwable tr) {
-        if (mSave)
-            save(tag, "E", text, android.util.Log.getStackTraceString(tr));
-        android.util.Log.e(tag, text, tr);
-    }
-
-    public static void w(String tag, String text) {
-        w(tag, text, null);
-    }
-
-    public static void w(String tag, String text, Throwable tr) {
-        if (mSave)
-            save(tag, "W", text, android.util.Log.getStackTraceString(tr));
-        android.util.Log.e(tag, text, tr);
-    }
-
-    public static void i(String tag, String text) {
-        i(tag, text, null);
-    }
-
-    public static void i(String tag, String text, Throwable tr) {
-        if (mSave)
-            save(tag, "I", text, android.util.Log.getStackTraceString(tr));
-        android.util.Log.i(tag, text, tr);
-    }
-
-    private static void save(String tag, String type, String text, String stackTrace) {
-        if (outputstream != null) {
-            StringBuilder aux = new StringBuilder();
-            aux.append(DateFormat.getDateTimeInstance().format(new Date()));
-            aux.append(" ");
-            aux.append(type);
-            aux.append(" - ");
-            aux.append(tag);
-            aux.append(": ");
-            aux.append(text);
-            if (!stackTrace.equalsIgnoreCase("")) {
-                aux.append("# StackTrace: ");
-                aux.append(stackTrace);
+    public static void export(Context context, OutputStream output, String report) throws IOException {
+        FileInputStream older = null, latest = null;
+        long olderLength = 0, latestLength = 0;
+        try {
+            synchronized (Log.class) {
+                File file = new File(context.getFilesDir(), filename);
+                File old = previous(file);
+                if (old.isFile()) {
+                    older = new FileInputStream(old);
+                    olderLength = older.getChannel().size();
+                }
+                if (file.isFile()) {
+                    latest = new FileInputStream(file);
+                    latestLength = latest.getChannel().size();
+                }
             }
-            try {
-                outputstream.write(aux.toString().getBytes());
-            } catch (IOException e) {
-                e.printStackTrace();
+            // Opening descriptors under the rotation lock pins the files even
+            // if a writer later renames or unlinks them. Copy only the snapshot length.
+            output.write((report + "\n\n--- WebAA journal ---\n").getBytes(StandardCharsets.UTF_8));
+            byte[] buffer = new byte[8192];
+            copySnapshot(older, olderLength, output, buffer);
+            copySnapshot(latest, latestLength, output, buffer);
+        } finally {
+            try { if (older != null) older.close(); }
+            finally { if (latest != null) latest.close(); }
+        }
+    }
+
+    private static void copySnapshot(FileInputStream input, long remaining, OutputStream output,
+                                     byte[] buffer) throws IOException {
+        while (remaining > 0) {
+            int count = input.read(buffer, 0, (int) Math.min(remaining, buffer.length));
+            if (count < 0) throw new IOException("Journal changed during export");
+            output.write(buffer, 0, count);
+            remaining -= count;
+        }
+    }
+
+    public static void d(String tag, String message) {
+        save(tag, "D", message, "");
+        android.util.Log.d(tag, message);
+    }
+
+    public static void e(String tag, String message) { e(tag, message, null); }
+    public static void e(String tag, String message, Throwable failure) {
+        save(tag, "E", message, android.util.Log.getStackTraceString(failure));
+        android.util.Log.e(tag, message, failure);
+    }
+
+    public static void w(String tag, String message) { w(tag, message, null); }
+    public static void w(String tag, String message, Throwable failure) {
+        save(tag, "W", message, android.util.Log.getStackTraceString(failure));
+        android.util.Log.w(tag, message, failure);
+    }
+
+    public static void i(String tag, String message) { i(tag, message, null); }
+    public static void i(String tag, String message, Throwable failure) {
+        save(tag, "I", message, android.util.Log.getStackTraceString(failure));
+        android.util.Log.i(tag, message, failure);
+    }
+
+    private static synchronized void save(String tag, String level, String message, String stack) {
+        if (outputstream == null) return;
+        String line = timestamp.format(new Date()) + " " + level + " - " + tag + ": " + message
+                + (stack.isEmpty() ? "" : "\n" + stack);
+        if (line.length() > 8192) line = line.substring(0, 8192) + " [truncated]";
+        byte[] bytes = (line + "\n").getBytes(StandardCharsets.UTF_8);
+        try {
+            if (bytesWritten + bytes.length > MAX_BYTES) {
+                close();
+                File old = previous(journal);
+                if (old.exists() && !old.delete()) throw new IOException("Cannot rotate journal");
+                if (!journal.renameTo(old)) throw new IOException("Cannot rotate journal");
+                outputstream = new FileOutputStream(journal);
+                bytesWritten = 0;
             }
+            outputstream.write(bytes);
+            bytesWritten += bytes.length;
+        } catch (IOException failure) {
+            close();
+            android.util.Log.w("DIAG", "Private journal write failed", failure);
         }
     }
 }

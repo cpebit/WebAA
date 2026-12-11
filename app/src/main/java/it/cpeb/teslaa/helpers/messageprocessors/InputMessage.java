@@ -35,6 +35,10 @@ public class InputMessage {
         sendInput(touch, null, null, null, false);
     }
 
+    public static void sendBrowserInput(TouchEvent.Builder touch, long projectionRevision) {
+        sendInput(touch, null, null, null, false, projectionRevision);
+    }
+
     public static void sendInput(KeyEvent.Builder button) {
         sendInput(null, button, null, null, false);
     }
@@ -54,6 +58,12 @@ public class InputMessage {
             Long eventTime,
             Boolean touchPad
     ) {
+        sendInput(touch, button, relative, eventTime, touchPad, -1);
+    }
+
+    private static void sendInput(TouchEvent.Builder touch, KeyEvent.Builder button,
+                                  RelativeEvent.Builder relative, Long eventTime,
+                                  Boolean touchPad, long projectionRevision) {
         InputReport.Builder inputData = InputReport.newBuilder();
 
         if (eventTime == null)
@@ -72,7 +82,11 @@ public class InputMessage {
 
         AAMessage aamsg = new AAMessage(INPUTCHANNEL, FLAG_ALL, InputMessageId.INPUT_MESSAGE_INPUT_REPORT_VALUE);
         aamsg.setData(inputData);
-        Log.d("Input", "Sending input: " + inputData);
+        if (projectionRevision >= 0) {
+            aamsg.forProjection(projectionRevision).replaceableBrowserMove(touch != null
+                    && touch.getAction() == it.cpeb.teslaa.proto.PointerAction.ACTION_MOVED);
+        }
+        // Avoid formatting and writing every touch sample to the diagnostic journal.
         EventBus.getDefault().post(aamsg);
     }
 
