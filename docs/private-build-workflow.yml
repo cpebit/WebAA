@@ -1,0 +1,194 @@
+name: Build WebAA Final APK
+on:
+  push:
+    branches:
+      - webaa/upstream-rebuild
+      - webaa/optimization-next
+      - webaa/stable-92
+  workflow_dispatch:
+    inputs:
+      configuration_cache_probe:
+        description: Verify local configuration cache compatibility (no cache uploaded)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # One optimized APK; tests and lint share the same Gradle graph.
+      WEBAA_GRADLE_TASKS: ':app:assembleGermanstoreDebug :app:testGermanstoreDebugUnitTest :app:lintGermanstoreDebug'
+    steps:
+      - name: Record build start
+        run: echo "WEBAA_BUILD_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: external
+      # Cache only public dependency/wrapper inputs. Never cache generated
+      # identities, APKs, Gradle configuration cache or resource task outputs.
+      - name: Compute dependency cache fingerprint
+        id: deps
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Version metadata does not change the resolved dependency graph.
+          fingerprint=$(sed -E '/^[[:space:]]*(versionCode|versionName|versionNameSuffix)[[:space:]]*=/d' app/build.gradle.kts | sha256sum | cut -d ' ' -f 1)
+          echo "app=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Restore Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+          key: ${{ runner.os }}-${{ runner.arch }}-webaa-deps-v2-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', 'settings.gradle.kts', 'build.gradle.kts') }}-${{ steps.deps.outputs.app }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-webaa-deps-v2-
+            ${{ runner.os }}-${{ runner.arch }}-webaa-deps-v1-
+      - name: Check Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          missing=()
+          for platform in platforms/android-36 build-tools/35.0.0 build-tools/36.0.0; do
+            if [ ! -d "$ANDROID_HOME/$platform" ]; then
+              missing+=("${platform/\//;}")
+            fi
+          done
+          if (( ${#missing[@]} )); then "$sdkmanager" "${missing[@]}"; fi
+      - name: Verify browser JavaScript syntax
+        run: |
+          node --check frontend/src/main.js
+          node --check frontend/src/async_decoder.js
+          node --test frontend/test/decoder-texture.test.cjs
+      - name: Provision private test identities
+        run: bash tools/provision-identities.sh
+      - name: Select measured runner heap
+        shell: bash
+        run: |
+          # Keep the conservative baseline on small runners. No change to app heap.
+          memory_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+          heap=3072
+          if (( memory_kib >= 12 * 1024 * 1024 )); then
+            heap=4096
+            echo "GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx${heap}m" >> "$GITHUB_ENV"
+          fi
+          echo "Runner memory: $memory_kib KiB; Gradle heap: $heap MiB"
+      - name: Build APK, inventory dependencies, run regression tests and lint
+        run: |
+          mkdir -p build/reports/dependencies
+          read -r -a tasks <<< "$WEBAA_GRADLE_TASKS"
+          # Full lint includes fatal issues; do not run assemble's fatal-only lint a second time.
+          # The exclusion is confined to this combined CI invocation, not local/release builds.
+          [[ " ${tasks[*]} " == *" :app:lintGermanstoreDebug "* ]]
+          bash gradlew :app:webaaDependenciesRuntime :app:webaaDependenciesTests "${tasks[@]}" -x :app:lintVitalGermanstoreDebug --build-cache --continue --console=plain --stacktrace --profile
+          test -s app/build/reports/lint-results-germanstoreDebug.xml
+          test -s build/reports/dependencies/runtime.txt
+          test -s build/reports/dependencies/tests.txt
+          # Do not silently restore the heavy full runtime through a transitive dependency.
+          grep -F 'com.google.protobuf:protobuf-javalite:' build/reports/dependencies/runtime.txt
+          if grep -F 'com.google.protobuf:protobuf-java:' build/reports/dependencies/runtime.txt; then
+            echo 'Unexpected full protobuf runtime' >&2
+            exit 1
+          fi
+          if grep -E 'org\.bouncycastle:bcpkix-' build/reports/dependencies/runtime.txt; then
+            echo 'Unexpected certificate-generation dependency in APK runtime' >&2
+            exit 1
+          fi
+      - name: Audit resolved public Maven dependencies
+        id: osv
+        run: |
+          python3 tools/audit-dependencies.py build/reports/dependencies
+      - name: Report dependency advisory scan
+        if: always() && steps.osv.outcome != 'skipped'
+        run: |
+          echo "OSV dependency scan outcome: ${{ steps.osv.outcome }} (see inventory artifact for findings and coverage)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify generated embedded browser
+        run: |
+          node --check app/build/generated/webaa-frontend/res/raw/main.js
+          node --check app/build/generated/webaa-frontend/res/raw/async_decoder.js
+          cmp frontend/src/Decoder.js app/build/generated/webaa-frontend/res/raw/decoder.js
+          cmp frontend/src/pcm-player.min.js app/build/generated/webaa-frontend/res/raw/pcm_player.js
+      - name: Upload dashboard render and unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dashboard-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/ui/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload Gradle timing reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-timing-reports
+          path: |
+            build/reports/profile/
+            build/reports/dependencies/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Verify and publish only the optimized APK
+        run: |
+          test -s app/build/outputs/mapping/germanstoreDebug/mapping.txt
+          bash tools/verify-test-apk.sh app/build/outputs/apk/germanstore/debug/app-germanstore-debug.apk output/WebAA-Final.apk
+      - uses: actions/upload-artifact@v7
+        id: apk
+        with:
+          path: output/WebAA-Final.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload verification and R8 mapping (not an APK)
+        uses: actions/upload-artifact@v7
+        with:
+          name: WebAA-Final-verification
+          path: |
+            output/SHA256SUMS
+            app/build/outputs/mapping/germanstoreDebug/mapping.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-germanstoreDebug.*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Report four-minute build budget
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${WEBAA_BUILD_STARTED:-}" ]]; then
+            elapsed=$(( $(date +%s) - WEBAA_BUILD_STARTED ))
+            echo "Mandatory steps through artifact/report upload: ${elapsed}s / 240s target (excludes runner setup and final cleanup)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # Run the diagnostic after the verified APK and mandatory reports are uploaded.
+      - name: Configuration cache compatibility probe
+        id: config_cache
+        if: (github.event_name == 'workflow_dispatch' && inputs.configuration_cache_probe) || contains(github.event.head_commit.message, '[config-cache-probe]')
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          read -r -a tasks <<< "$WEBAA_GRADLE_TASKS"
+          bash gradlew "${tasks[@]}" --configuration-cache --configuration-cache-problems=fail --console=plain
+          bash gradlew "${tasks[@]}" --configuration-cache --configuration-cache-problems=fail --console=plain | tee "$RUNNER_TEMP/webaa-config-cache.log"
+          grep -F "Reusing configuration cache." "$RUNNER_TEMP/webaa-config-cache.log"
+      - name: Report configuration cache probe
+        if: always() && steps.config_cache.outcome != 'skipped'
+        run: |
+          echo "Configuration cache probe outcome: ${{ steps.config_cache.outcome }}" >> "$GITHUB_STEP_SUMMARY"

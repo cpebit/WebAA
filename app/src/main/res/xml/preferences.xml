@@ -1,198 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
-
-
-
-    <PreferenceCategory
-        app:iconSpaceReserved="true"
-        android:title="@string/bluetooth"
-        android:icon="@drawable/ic_bluetooth_24"
-        android:key="bluetooth_category">
-
-        <it.cpeb.teslaa.helpers.EmptyListPreference
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="selected_bluetooth_devices"
-            android:persistent="true"
-            android:summary="@string/settings_bluetooth_selected_bluetooth_devices_description"
-            android:title="@string/settings_bluetooth_selected_bluetooth_devices_title" />
-
-
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:iconSpaceReserved="true"
-        android:title="@string/options"
-        android:icon="@drawable/ic_baseline_computer_24"
-        android:key="options_category">
-
-        <SeekBarPreference
-            android:title="DPI"
-            android:key="dpi"
-            android:enabled="true"
-            android:max="300"
-            app:min="100"
-            android:defaultValue="160"
-            app:showSeekBarValue="true"
-            />
-<!--
-        <ListPreference
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="car_type"
-            android:persistent="true"
-            android:title="@string/car_type"
-            android:summary="%s"
-            android:entryValues="@array/resValues"
-            app:entries="@array/carArray"
-
-            />
--->
-        <ListPreference
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="resolution"
-            android:persistent="true"
-            android:defaultValue="1"
-            android:title="@string/select_your_resolution"
-            android:summary="%s"
-            android:entryValues="@array/resValues"
-            app:entries="@array/resArray"
-
-            />
-<!--
-        <SeekBarPreference
-            android:title="Max FPS"
-            android:key="fps"
-            android:enabled="true"
-            android:max="30"
-            app:min="10"
-            android:defaultValue="20"
-            app:showSeekBarValue="true"
-            android:summary="@string/max_fps"
-            />
-            -->
-
-        <SwitchPreferenceCompat
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="usevpn"
-            android:persistent="true"
-            android:defaultValue="true"
-            android:title="@string/usevpn"
-            android:summary="@string/novpn"
-
-            />
-
-        
-
-        <SwitchPreferenceCompat
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="useBT"
-            android:persistent="true"
-            android:defaultValue="true"
-            android:title="@string/useBT"
-            android:summary="@string/useBT_desc"
-
-            />
-
- <SwitchPreferenceCompat
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="showdebug"
-            android:persistent="true"
-            android:defaultValue="false"
-            android:title="@string/showdebug"
-                     />
-
-        <SwitchPreferenceCompat
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="rootwifi"
-            android:persistent="true"
-            android:defaultValue="false"
-            android:title="@string/rootwifi"
-                     />
-
-        <SwitchPreferenceCompat
-            app:iconSpaceReserved="true"
-            app:singleLineTitle="false"
-            android:enabled="true"
-            android:key="rootconnectivity"
-            android:persistent="true"
-            android:defaultValue="false"
-            android:title="@string/rootconnectivity"
-                     />
-
-
-
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:iconSpaceReserved="true"
-        android:title="@string/status"
-        android:key="status_category">
-
-        <Preference
-            app:iconSpaceReserved="true"
-            android:enabled="true"
-            android:key="permissions_status"
-            android:persistent="false"
-            />
-
-        <Preference
-            app:iconSpaceReserved="true"
-            android:enabled="true"
-            android:key="start_service_manually"
-            android:persistent="true"
-            android:title="@string/settings_advanced_options_start_service_manually_title"
-            />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory>
-        <Preference
-            app:iconSpaceReserved="true"
-            android:enabled="true"
-            android:key="none"
-            android:persistent="true"
-            android:title="@string/requierments"
-            android:summary="@string/vpn_service"
-            />
-<!--
-        <Preference
-            app:iconSpaceReserved="true"
-            android:enabled="true"
-            android:key="none_2"
-            android:persistent="true"
-            android:summary="@string/headunit_server_runnning"
-            />
-        <Preference android:layout="@layout/helpbuttons" android:key="helpButtons"></Preference>
--->
-    </PreferenceCategory>
-
-
-<PreferenceCategory>
-    <Preference
-        android:enabled="true"
-        android:key="none_3"
-        android:persistent="true"
-        android:summary="@string/navigate_to"
-        android:textAlignment="center"
-
-        app:iconSpaceReserved="true" />
-</PreferenceCategory>
-
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <Preference android:key="permissions_status" android:persistent="false"/>
+    <ListPreference android:key="app_language" android:title="@string/ui_language" android:entries="@array/ui_language_names" android:entryValues="@array/ui_language_tags" android:summary="%s" android:persistent="false" android:icon="@drawable/ui_settings"/>
+    <it.cpeb.teslaa.helpers.EmptyListPreference android:key="selected_bluetooth_devices" android:title="@string/ui_bt_title" android:summary="@string/settings_bluetooth_selected_bluetooth_devices_description" android:icon="@drawable/ui_directions_car" app:singleLineTitle="false"/>
+    <SwitchPreferenceCompat android:key="trusted_browser_only" android:title="@string/browser_trust_title" android:summary="@string/browser_trust_summary" android:defaultValue="false" android:icon="@drawable/ui_check_circle"/>
+    <Preference android:key="section_display" android:title="@string/ui_display" android:icon="@drawable/ui_web_asset" android:persistent="false"/>
+    <ListPreference android:key="display_profile" android:title="@string/display_profile" android:defaultValue="default" android:summary="%s" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="display_follow_car" android:title="@string/display_follow_car" android:summary="@string/display_follow_car_summary" android:defaultValue="true" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <ListPreference android:key="dpi" android:title="@string/ui_dpi_title" android:persistent="false" app:iconSpaceReserved="false" app:singleLineTitle="false" app:isPreferenceVisible="false"/>
+    <ListPreference android:key="resolution" android:title="@string/select_your_resolution" android:summary="%s" android:defaultValue="auto" android:entries="@array/resArray" android:entryValues="@array/resValues" android:persistent="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="section_audio" android:title="@string/ui_audio" android:icon="@drawable/ui_navigation" android:persistent="false"/>
+    <SwitchPreferenceCompat android:key="useBT" android:title="@string/useBT" android:summary="@string/useBT_desc" android:defaultValue="true" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="section_automation" android:title="@string/ui_automation_group" android:icon="@drawable/ui_sync" android:persistent="false"/>
+    <Preference android:key="automation_setup" android:title="@string/automation_setup" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="hotspot_enable_on_start" android:title="@string/automation_hotspot_on" android:defaultValue="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="hotspot_disable_on_stop" android:title="@string/automation_hotspot_off" android:defaultValue="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="section_network" android:title="@string/ui_network" android:icon="@drawable/ui_wifi_tethering" android:persistent="false"/>
+    <Preference android:key="pair_browser" android:title="@string/browser_pair_title" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="scan_browser_qr" android:title="@string/browser_qr_camera" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="scan_browser_image" android:title="@string/browser_qr_image" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="forget_browser" android:title="@string/browser_forget_title" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="usevpn" android:title="@string/usevpn" android:summary="@string/novpn" android:defaultValue="true" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="advanced_options" android:title="@string/ui_advanced" android:icon="@drawable/ui_settings" android:persistent="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="import_aa_cert" android:title="@string/import_aa_cert" android:summary="@string/import_aa_cert_summary" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <Preference android:key="import_browser_cert" android:title="@string/import_browser_cert" android:summary="@string/import_browser_cert_summary" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <EditTextPreference android:key="crt_url" android:title="@string/renewal_url" android:defaultValue="" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="local_headunit" android:title="@string/local_headunit_title" android:summary="@string/local_headunit_summary" android:defaultValue="true" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="rootwifi" android:title="@string/rootwifi" android:defaultValue="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="rootconnectivity" android:title="@string/rootconnectivity" android:defaultValue="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
+    <SwitchPreferenceCompat android:key="showdebug" android:title="@string/showdebug" android:defaultValue="false" app:iconSpaceReserved="false" app:isPreferenceVisible="false"/>
 </PreferenceScreen>

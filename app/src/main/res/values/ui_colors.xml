@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ui_background">#101318</color>
+    <color name="ui_surface">#1A2029</color>
+    <color name="ui_text">#F3F6FA</color>
+    <color name="ui_muted">#AEB7C7</color>
+    <color name="ui_divider">#28303B</color>
+    <color name="ui_accent">#8DB7FF</color>
+    <color name="ui_ink">#101318</color>
+    <color name="ui_success">#94D3B0</color>
+    <color name="ui_error_color">#FFB4AB</color>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_profile">Screen profile</string>
+    <string name="display_default">Default screen</string>
+    <string name="display_follow_car">Choose profile on car Bluetooth connection</string>
+    <string name="display_follow_car_summary">Uses the Bluetooth identity of selected cars; verifies A2DP/HFP before Start and keeps the profile during brief reconnects.</string>
+    <string name="display_diagnostics">Car: %1$s · %2$s (%3$s)\nDisplay profile: %4$s · browser %5$d×%6$d · %7$s → %8$s / 30 FPS</string>
+    <string name="display_dpi_value">%1$d DPI</string>
+    <string name="display_dpi_pending">%1$d DPI · active: %2$d · applies next Start</string>
+</resources>

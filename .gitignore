@@ -74,3 +74,11 @@ lint/tmp/
 # lint/reports/
 
 keystore.properties
+
+# TLS and signing identities must not enter Git history.
+*.p12
+*.pfx
+*.pkcs12
+*.key
+*.jks
+*.keystore

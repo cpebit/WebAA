@@ -1,0 +1,34 @@
+<resources>
+ <string name="setup_details">Why is this needed?</string>
+ <string name="setup_later">Set up later</string>
+ <string name="setup_progress">Setup · %1$d of 3</string>
+ <string name="setup_runtime_title">Prepare your phone</string>
+ <string name="setup_runtime_body">Allow notifications, nearby devices and optional voice input. Older Android versions may require location for Bluetooth. Only missing permissions are requested.</string>
+ <string name="setup_runtime_action">Allow access</string>
+ <string name="setup_runtime_hint">This is a one-time setup. You stay in control of every permission.</string>
+ <string name="setup_auto_title">Let WebAA do the steps</string>
+ <string name="setup_auto_body">Enable WebAA in Android Accessibility. It can then operate Android Auto settings and, if selected, your hotspot.</string>
+ <string name="setup_auto_action">Agree and open settings</string>
+ <string name="setup_auto_hint">In Android, choose WebAA → Use service → Allow. WebAA will return automatically when it can.</string>
+ <string name="setup_vpn_title">Connect to Tesla</string>
+ <string name="setup_vpn_body">Android needs your approval for the connection used by WebAA. Confirm the next system dialog.</string>
+ <string name="setup_vpn_action">Allow connection</string>
+ <string name="setup_vpn_hint">No session starts during setup.</string>
+ <string name="setup_done_title">Your phone is ready</string>
+ <string name="setup_done_body">Connect Tesla to your phone’s hotspot. Then press Start on the home screen.</string>
+ <string name="setup_done_action">Go to WebAA</string>
+ <string name="setup_retry">You can retry, or continue setup later in Settings.</string>
+<string name="setup_hotspot">Manage hotspot with Start and Stop</string>
+<string name="quick_setup_title">Automatic WebAA</string>
+<string name="quick_setup_body">Allow WebAA to start and stop Android Auto automatically.</string>
+<string name="quick_setup_enable">Enable and connect</string>
+<string name="access_help_title">Switch unavailable?</string>
+<string name="access_help_body">If Android reports restricted settings:</string>
+<string name="access_help_open">Open WebAA app info</string>
+    <string name="quick_setup_disclosure">Accessibility access is required. The service can view and interact with screen content on your phone. After you enable it in Android, connection continues automatically. Hotspot automation can be changed in Settings.</string>
+    <string name="access_help_step_open">Open WebAA app info.</string>
+    <string name="access_help_step_menu">Open the ⋮ menu at the top.</string>
+    <string name="access_help_step_allow">Choose Allow restricted settings, if available.</string>
+    <string name="access_help_step_return">Confirm your identity and return to WebAA.</string>
+    <string name="access_help_note">Allow this only if you trust WebAA. Availability depends on Android and administrator policy.</string>
+</resources>

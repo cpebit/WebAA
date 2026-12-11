@@ -1,66 +1,74 @@
 package it.cpeb.teslaa.services;
 
-import android.content.Context;
 
 import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.DefaultSSLWebSocketServerFactory;
-import org.java_websocket.server.WebSocketServer;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
-import java.security.KeyManagementException;
-import java.security.KeyStoreException;
-import java.security.NoSuchAlgorithmException;
-import java.security.UnrecoverableKeyException;
-import java.security.cert.CertificateException;
 
 import javax.net.ssl.SSLContext;
 
-import it.cpeb.teslaa.sslhelpers.CertManager;
-import it.cpeb.teslaa.sslhelpers.sslEngineBuilder;
 
-public class AudioSocket extends WebSocketServer {
+public class AudioSocket extends MediaSocketServer {
 
 
-    private WebSocket connection;
-    private SSLContext sslContext;
-    private ByteArrayOutputStream audiobuffer = new ByteArrayOutputStream(8192 * 64);
+    // WebSocketServer.stop() holds its own monitor while joining the selector.
+    // Connection callbacks must never acquire that monitor.
+    private final Object connectionLock = new Object();
+    private volatile WebSocket connection;
+    private final String apiHostname;
+    private volatile WebSocket overloadedClient;
+    private static final long MAX_AUDIO_BACKLOG_BYTES = 768L * 1024;
+    private static final int MAX_AUDIO_BACKLOG_BUFFERS = 128;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
 
 
-    public AudioSocket(InetSocketAddress address, Context context) {
-        super(address);
+    public AudioSocket(InetSocketAddress address, SSLContext sslContext, String apiHostname,
+                       java.util.function.Consumer<Exception> startupFailure) {
+        super(address, PushServer.inboundDrafts(), startupFailure);
+        this.apiHostname = apiHostname;
         setTcpNoDelay(true);
-        try {
-            sslContext = sslEngineBuilder.getSSlContext(CertManager.getServerSslCert(context), "aa");
-
-
-            this.setWebSocketFactory(new DefaultSSLWebSocketServerFactory(sslContext));
-        } catch (KeyStoreException | UnrecoverableKeyException | KeyManagementException |
-                 IOException | NoSuchAlgorithmException | CertificateException e) {
-            e.printStackTrace();
-        }
+        this.setWebSocketFactory(new DefaultSSLWebSocketServerFactory(sslContext));
     }
 
 
     @Override
+    public org.java_websocket.handshake.ServerHandshakeBuilder onWebsocketHandshakeReceivedAsServer(
+            WebSocket conn, org.java_websocket.drafts.Draft draft, ClientHandshake request)
+            throws org.java_websocket.exceptions.InvalidDataException {
+        if (!ResponseServer.authorizedSocket(sessionOwner, apiHostname, request))
+            throw new org.java_websocket.exceptions.InvalidDataException(1008, "Browser origin not allowed");
+        return super.onWebsocketHandshakeReceivedAsServer(conn, draft, request);
+    }
+
+    @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
-        try {
-            Thread.sleep(1000); // page refresh causes shit with SSL handshake happening too fast, seems to fix it.
-        } catch (InterruptedException e) {
-            e.printStackTrace();
+        // onOpen precedes the first decoded message for this connection.
+        // Publish ownership without blocking the socket worker.
+        WebSocket previous = null;
+        boolean accepted;
+        synchronized (connectionLock) {
+            accepted = conn.isOpen() && ResponseServer.authorizedSocket(sessionOwner, apiHostname, handshake);
+            if (accepted) {
+                previous = connection;
+                connection = conn;
+                overloadedClient = null;
+            }
         }
-        this.connection = conn;
-        System.out.println("new connection to " + conn.getRemoteSocketAddress());
-        //JpegDecoder.toogleVideoFocus(false);
+        // Java-WebSocket invokes onClose under a connection lock. Never close
+        // a socket while holding the server ownership monitor.
+        if (!accepted) { conn.close(); return; }
+        if (previous != null && previous != conn) previous.close();
+
     }
 
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
-
-
+        synchronized (connectionLock) {
+            if (connection == conn) { connection = null; overloadedClient = null; }
+        }
     }
 
 
@@ -72,46 +80,38 @@ public class AudioSocket extends WebSocketServer {
 
     @Override
     public void onMessage(WebSocket conn, ByteBuffer message) {
-        //  System.out.println("received ByteBuffer from "	+ conn.getRemoteSocketAddress());
+
 
 
     }
 
-    @Override
-    public void onError(WebSocket conn, Exception ex) {
-
-        //  System.err.println("an error occurred on connection "  + ":" + ex);
-    }
-
-
-    @Override
-    public void onStart() {
-        //  System.out.println("server started successfully");
-    }
-
-    public void PushToBrowser(byte[] data, boolean buffer) {
-        if (buffer) {
-            if (audiobuffer.size() < 128 * 8192) {
-                try {
-                    audiobuffer.write(data);
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-            } else {
-                try {
-                    connection.send(audiobuffer.toByteArray());
-                    audiobuffer.reset();
-                } catch (Exception e) {
-                }
-            }
-        } else {
-            try {
-                connection.send(data);
-            } catch (Exception e) {
-            }
+    public void disconnectBrowser() {
+        WebSocket old;
+        synchronized (connectionLock) {
+            old = connection;
+            connection = null;
+            overloadedClient = null;
         }
-
+        if (old != null) old.closeConnection(1012, "Projection restarting");
     }
 
-
+    public void PushToBrowser(byte[] data, int offset) {
+        WebSocket client = connection;
+        if (client == null || client == overloadedClient || !client.isOpen()
+                || data == null || offset < 0 || offset >= data.length) return;
+        try {
+            if (PushServer.backlogExceeded(client, data.length - offset,
+                    MAX_AUDIO_BACKLOG_BYTES, MAX_AUDIO_BACKLOG_BUFFERS)) {
+                overloadedClient = client;
+                handler.post(() -> {
+                    if (connection == client && overloadedClient == client)
+                        client.closeConnection(1011, "Audio backlog exceeded");
+                });
+                return;
+            }
+            client.send(ByteBuffer.wrap(data, offset, data.length - offset).slice());
+        } catch (RuntimeException disconnected) {
+            // A concurrent browser disconnect must not stop AAP audio acknowledgments.
+        }
+    }
 }

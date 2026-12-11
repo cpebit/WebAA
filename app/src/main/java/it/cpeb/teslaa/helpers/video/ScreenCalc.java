@@ -1,137 +1,107 @@
 package it.cpeb.teslaa.helpers.video;
 
-import static java.lang.Integer.parseInt;
-
-import android.os.Build;
-import android.util.DisplayMetrics;
-import android.util.Log;
-import android.view.Display;
-
 import it.cpeb.teslaa.proto.VideoCodecResolutionType;
 
 public class ScreenCalc {
 
-    public static int screenWidth;
-    public static int screenHeight;
-    private static float screenRatio;
+    public static final int RES_720 = 1;
+    public static final int RES_1080 = 2;
+    public static final int RES_720_PORTRAIT = 3;
+    public static final int RES_1080_PORTRAIT = 4;
+    public static final String MODE_AUTO = "auto";
 
-
-    public static void SetScreenCalc(int screenWidth, int screenHeight) {
-        screenRatio = (float) screenWidth / screenHeight;
-        Log.d("CarScreen", "Screen ratio: " + screenRatio + "width: " + screenWidth + "height: " + screenHeight);
-        ScreenCalc.screenWidth = screenWidth;
-        ScreenCalc.screenHeight = screenHeight;
+    public static String normalizeMode(String mode) {
+        if (MODE_AUTO.equals(mode) || "1".equals(mode) || "2".equals(mode)) return mode;
+        // Legacy 480p and invalid settings fall back to supported 720p.
+        return "1";
     }
 
-
-    public static Integer getHeightMargin(int res) {
-
-        if (getAAScreenHeightFor(res) > screenHeight && getAAScreenWidthFor(res) > screenWidth)
-            return (getAAScreenHeightFor(res) - ScreenCalc.screenHeight);
-
-
-        int margin = 0;
-        float remoteRatio = (float) getAAScreenWidthFor(res) / getAAScreenHeightFor(res);
-        if (screenRatio > remoteRatio)
-            margin = getAAScreenHeightFor(res) - Math.round(getAAScreenWidthFor(res) / screenRatio);
-        return margin;
+    public static String migrateMode(android.content.SharedPreferences prefs) {
+        String saved = prefs.getString("resolution", MODE_AUTO);
+        String mode = normalizeMode(saved);
+        if (!mode.equals(saved)) prefs.edit().putString("resolution", mode).apply();
+        return mode;
     }
 
-    public static Integer getWidthMargin(int res) {
-        if (getAAScreenHeightFor(res) > screenHeight && getAAScreenWidthFor(res) > screenWidth)
-
-            return (getAAScreenWidthFor(res) - ScreenCalc.screenWidth);
-
-
-        int margin = 0;
-        float remoteRatio = (float) getAAScreenWidthFor(res) / getAAScreenHeightFor(res);
-        if (screenRatio <= remoteRatio)
-            margin = Math.round(getAAScreenWidthFor(res) - (getAAScreenHeightFor(res) * screenRatio));
-
-        return margin;
-    }
-
-
-    public static int getAAScreenWidthFor(String a) {
-        return getAAScreenWidthFor(safeParseInt(a));
-    }
-
-    public static int getAAScreenHeightFor(String a) {
-        return getAAScreenHeightFor(safeParseInt(a));
-    }
-
-    public static Integer getAAScreenWidthFor(int a) {
-        switch (a) {
-            case 0:
-                return 800;
-            case 1:
-                return 1280;
-            case 2:
-                return 1920;
-            case 3:
-                return 2560;
-            case 4:
-                return 3840;
-            case 5:
-                return 720;
-            case 6:
-                return 1080;
-            case 7:
-                return 1440;
-            default:
-                return 2160;
+    public static int resolve(String mode, int width, int height) {
+        String selected = normalizeMode(mode);
+        if (MODE_AUTO.equals(selected)) {
+            // Prefer 720p for Tesla-sized normalized viewports; taller content
+            // is fitted proportionally. Larger viewports and manual 1080p remain.
+            return width <= 1280 && height <= 960 ? RES_720 : RES_1080;
         }
+        return "2".equals(selected) ? RES_1080 : RES_720;
     }
 
-    public static Integer getAAScreenHeightFor(int a) {
-        switch (a) {
-            case 0:
-                return 480;
-            case 1:
-                return 720;
-            case 2:
-                return 1080;
-            case 3:
-                return 1440;
-            case 4:
-                return 2160;
-            case 5:
-                return 1280;
-            case 6:
-                return 1920;
-            case 7:
-                return 2560;
-            default:
-                return 3840;
-        }
+    /** Only a client declaring support for the oriented wire dimensions can
+     * negotiate portrait. The established landscape policy remains unchanged. */
+    public static int resolve(String mode, int width, int height, boolean portraitCapable) {
+        if (!portraitCapable || height <= width) return resolve(mode, width, height);
+        int tier = resolve(mode, height, width);
+        return tier == RES_1080 ? RES_1080_PORTRAIT : RES_720_PORTRAIT;
     }
 
-    private static int safeParseInt(String a) {
-        try {
-            return parseInt(a);
-        } catch (Exception e) {
-            return 0;
-        }
+    /** Smart Auto 720p uses logical browser area instead of inflating it by
+     * DPR. Larger tiers and explicit modes retain their existing geometry. */
+    public static boolean preferCssGeometry(String mode, int cssWidth, int cssHeight,
+                                             int physicalWidth, int physicalHeight, boolean portraitCapable) {
+        if (!MODE_AUTO.equals(mode) || cssWidth < 320 || cssHeight < 240
+                || cssWidth > physicalWidth || cssHeight > physicalHeight) return false;
+        int tier = resolve(mode, physicalWidth, physicalHeight, portraitCapable);
+        return (tier == RES_720 || tier == RES_720_PORTRAIT)
+                && resolve(mode, cssWidth, cssHeight, portraitCapable) == tier;
     }
 
-    private int getNavigationBarHeight(Display display) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            DisplayMetrics metrics = new DisplayMetrics();
-            display.getMetrics(metrics);
-            int usableHeight = metrics.heightPixels;
-            display.getRealMetrics(metrics);
-            int realHeight = metrics.heightPixels;
-            if (realHeight > usableHeight)
-                return realHeight - usableHeight;
-            else
-                return 0;
-        }
-        return 0;
+    // CSS pixels and codec pixels are different coordinate spaces.
+    public static int normalizeViewport(int cssPixels, double dpr, int maximum) {
+        if (cssPixels <= 0 || !Double.isFinite(dpr) || dpr < 0.5 || dpr > 4.0)
+            throw new IllegalArgumentException("Invalid browser viewport or DPR");
+        long pixels = Math.round(cssPixels * dpr);
+        if (pixels <= 0 || pixels > maximum)
+            throw new IllegalArgumentException("Viewport exceeds supported bounds");
+        return (int) pixels;
     }
 
-    public static VideoCodecResolutionType getCodec(int a) {
+    public static int getHeightMargin(int res, int width, int height) {
+        int codedWidth = getAAScreenWidthFor(res), codedHeight = getAAScreenHeightFor(res);
+        if (codedHeight > height && codedWidth > width) return codedHeight - height;
+        float ratio = (float) width / height;
+        return ratio > (float) codedWidth / codedHeight
+                ? codedHeight - Math.round(codedWidth / ratio) : 0;
+    }
 
-        return VideoCodecResolutionType.forNumber(a + 1);
+    public static int getWidthMargin(int res, int width, int height) {
+        int codedWidth = getAAScreenWidthFor(res), codedHeight = getAAScreenHeightFor(res);
+        if (codedHeight > height && codedWidth > width) return codedWidth - width;
+        float ratio = (float) width / height;
+        return ratio <= (float) codedWidth / codedHeight
+                ? Math.round(codedWidth - codedHeight * ratio) : 0;
+    }
 
+    public static Integer getAAScreenWidthFor(int resolution) {
+        return switch (resolution) {
+            case RES_1080 -> 1920;
+            case RES_720_PORTRAIT -> 720;
+            case RES_1080_PORTRAIT -> 1080;
+            default -> 1280;
+        };
+    }
+
+    public static Integer getAAScreenHeightFor(int resolution) {
+        return switch (resolution) {
+            case RES_1080 -> 1080;
+            case RES_720_PORTRAIT -> 1280;
+            case RES_1080_PORTRAIT -> 1920;
+            default -> 720;
+        };
+    }
+
+    public static VideoCodecResolutionType getCodec(int resolution) {
+        return switch (resolution) {
+            case RES_1080 -> VideoCodecResolutionType.VIDEO_1920x1080;
+            case RES_720_PORTRAIT -> VideoCodecResolutionType.VIDEO_720x1280;
+            case RES_1080_PORTRAIT -> VideoCodecResolutionType.VIDEO_1080x1920;
+            default -> VideoCodecResolutionType.VIDEO_1280x720;
+        };
     }
 }

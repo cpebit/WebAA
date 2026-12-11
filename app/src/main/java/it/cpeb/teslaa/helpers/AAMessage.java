@@ -10,7 +10,7 @@ import static it.cpeb.teslaa.helpers.Constants.FLAG_SPECIFIC;
 
 import androidx.annotation.NonNull;
 
-import com.google.protobuf.GeneratedMessage;
+import com.google.protobuf.MessageLite;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -27,6 +27,17 @@ public class AAMessage {
     byte[] data;
     byte encrypted = FLAG_ENCRYPTED;
     byte type = FLAG_SPECIFIC;
+    private long projectionRevision = -1;
+    private boolean replaceableBrowserMove;
+
+    public AAMessage replaceableBrowserMove(boolean value) {
+        replaceableBrowserMove = value;
+        return this;
+    }
+    public boolean replaceableBrowserMove() { return replaceableBrowserMove; }
+
+    public AAMessage forProjection(long revision) { projectionRevision = revision; return this; }
+    public long projectionRevision() { return projectionRevision; }
 
 
     public AAMessage(byte[] read, NioSSL nioSSL) throws IOException {
@@ -51,8 +62,11 @@ public class AAMessage {
         else
             data = Arrays.copyOfRange(read, 4, 4 + enc_len);
 
-        if (data.length > 0 && this.flag != FLAG_MIDDLE && this.flag != FLAG_LAST)
+        if (data == null) throw new IOException("Missing AAP payload");
+        if (data.length > 0 && this.flag != FLAG_MIDDLE && this.flag != FLAG_LAST) {
+            if (data.length < 2) throw new IOException("Truncated AAP message identifier");
             this.messageID = ((data[0] & 0xFF) << 8 | (data[1] & 0xFF));
+        }
 
 
     }
@@ -79,13 +93,13 @@ public class AAMessage {
         this.data = toByteArray;
     }
 
-    public AAMessage(byte channel, byte flagAll, int messageID, GeneratedMessage.Builder<?> data) {
+    public AAMessage(byte channel, byte flagAll, int messageID, MessageLite.Builder data) {
         this(channel, flagAll, messageID);
         setData(data);
     }
 
 
-    public void setData(GeneratedMessage.Builder<?> msg) {
+    public void setData(MessageLite.Builder msg) {
         this.data = msg.build().toByteArray();
     }
 
@@ -161,17 +175,10 @@ public class AAMessage {
         ByteBuffer formated;
         if (this.encrypted == FLAG_ENCRYPTED)
             try {
-                formated = ByteBuffer.allocate(16384);
-                //      Log.d("AAMSG", "Data to be encrypted: " + data.length + " messageid: " + messageID + ",Channel: " + channel + ", hex: " + Util.bytesToHex(data));
-                formated.put(channel);
-                formated.put((byte) (flag + encrypted + type));
-                ssl.encrypt(data, messageID, formated);
-                formated.flip();
-                byte[] ba = new byte[formated.remaining()];
-                formated.get(ba);
-                return ba;
+                return ssl.formatPacket(channel, (byte) (flag + encrypted + type), data, messageID);
             } catch (Exception e) {
-                return null;
+                // Failed TLS wrap must reach the existing writer failure path.
+                throw new IllegalStateException("AAP TLS packet encoding failed", e);
             }
         else {
             //if (messageID>0)

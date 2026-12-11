@@ -21,9 +21,9 @@ public class WebaaStateRunner extends TaskerPluginRunnerActionNoOutput<WebaaStat
 
         Intent startWifiServiceIntent = new Intent(context, TransporterService.class);
         if(start){
-            context.startForegroundService(startWifiServiceIntent);
+            it.cpeb.teslaa.session.SessionRuntime.openLauncher(context, true);
         } else {
-            context.stopService(startWifiServiceIntent);
+            it.cpeb.teslaa.session.SessionRuntime.stopFromUser(context);
         }
 
         return new TaskerPluginResultSucess<>();

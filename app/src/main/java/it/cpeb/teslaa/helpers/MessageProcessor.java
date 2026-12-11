@@ -22,7 +22,6 @@ import org.greenrobot.eventbus.EventBus;
 
 import it.cpeb.teslaa.helpers.messageprocessors.ControlMessage;
 import it.cpeb.teslaa.helpers.messageprocessors.InputMessage;
-import it.cpeb.teslaa.helpers.messageprocessors.MediaInfoMessage;
 import it.cpeb.teslaa.helpers.messageprocessors.MediaMessage;
 import it.cpeb.teslaa.helpers.messageprocessors.MicMessage;
 import it.cpeb.teslaa.helpers.messageprocessors.SensorMessage;
@@ -41,16 +40,12 @@ public class MessageProcessor {
     public MessageProcessor(Context context) {
         this.context = context;
         micMessage = new MicMessage(context);
-        //videoconfig = Integer.parseInt(PreferenceManager.getDefaultSharedPreferences(context).getString("hires", "0"));
         videoconfig = 0;
 
     }
 
     public void process(AAMessage message) throws Exception {
         AAMessage response = null;
-
-        // if ((message.getChannel() == MICCHANNEL || message.getChannel() == CONTROLCHANNEL))
-        // Log.d(TAG, "Channel: " + message.getChannel() + " flag: " + message.getFlag() + "Message type: " + message.getMessageID() + "enclen: " + message.getEnc_len() + ", payload: " + message.getPayload() + " size: " + message.getData().length + ", data: " + Util.bytesToHex(message.getData()));
 
         if (message.getEnc_len() == 0 || message.getData().length == 0)
             return;
@@ -81,24 +76,27 @@ public class MessageProcessor {
                     response = InputMessage.inputResponse(message);
                     break;
                 case MEDIAINFO:
-                    MediaInfoMessage.MediaInfoMessage(message, context);
+                    // Keep the advertised channel for AA compatibility, but no
+                    // frontend consumes its metadata. Do not assemble unused album art.
                     break;
                 case NAVINFO:
-                    Log.d(TAG, "Channel: " + message.getChannel() + " flag: " + message.getFlag() + "Message type: " + message.getMessageID() + "enclen: " + message.getEnc_len() + ", payload: " + message.getPayload() + " size: " + message.getData().length + ", data: " + Util.bytesToHex(message.getData()));
 
 
                     break;
                 case BLUETOOTHCHANNEL:
-                    //btMessage.processMessage(flag, msgtype, decoded);
                     break;
                 default:
                     break;
             }
         }
 
-        if (response != null)
+        if (response != null) {
             EventBus.getDefault().post(response);
-        //inOutStream.write(response.getFormated(ssl));
+            if (message.getChannel() == VIDEOCHANNEL && message.getFlag() == FLAG_ALL
+                    && message.getMessageID() == it.cpeb.teslaa.proto.MediaMessageId.MEDIA_MESSAGE_SETUP_VALUE
+                    && response.getMessageID() == it.cpeb.teslaa.proto.MediaMessageId.MEDIA_MESSAGE_CONFIG_VALUE)
+                it.cpeb.teslaa.helpers.video.JpegDecoder.videoConfigured();
+        }
 
     }
 }

@@ -4,6 +4,8 @@ The WebAA frontend: the hosted web page you open in the Tesla (or any) browser. 
 the WebAA app running on the phone and shows the Android Auto screen, plays audio and sends
 touch input back. See the main [README](../README.md) for how it fits together.
 
+The local Android Auto route waits for `/getsocketport` to receive the actual viewport before AAP discovery. The endpoint may close a request during slow AA setup; the existing fetch retry then obtains the frozen session geometry. The updated page uses the visible viewport for contain scaling and sends debounced, generation-bound resize observations for the next session without restarting AAP. Deploy these same files to the hosted frontend independently of the APK; no public URL change is required.
+
 ## Run locally (development)
 
 ```bash

@@ -1,0 +1,3 @@
+<resources>
+    <string name="permissions_help">Richten Sie WebAA einmalig ein. Benachrichtigungen unterstützen Hintergrundaktionen, Geräte in der Nähe die Fahrzeugauswahl und das Mikrofon die Spracheingabe. Android fragt beim ersten Verbindungsstart nach VPN-Zustimmung. Sie können Berechtigungen ablehnen; einzelne Funktionen sind dann möglicherweise nicht verfügbar.</string>
+</resources>

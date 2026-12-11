@@ -1,0 +1,3 @@
+<resources>
+ <string name="permissions_help">Set up WebAA here once. Notifications support background actions and pairing; Nearby devices selects your car; the microphone enables voice input. Android asks for VPN consent when you first start a connection. You can continue if you decline a permission; the corresponding feature may be unavailable.</string>
+</resources>

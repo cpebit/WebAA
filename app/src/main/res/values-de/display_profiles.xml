@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_profile">Anzeigeprofil</string>
+    <string name="display_default">Standardanzeige</string>
+    <string name="display_follow_car">Profil bei Fahrzeug-Bluetooth-Verbindung auswählen</string>
+    <string name="display_follow_car_summary">Verwendet die Bluetooth-Identität der gewählten Fahrzeuge und prüft A2DP/HFP vor Start. Das Profil bleibt bei kurzen Unterbrechungen erhalten.</string>
+    <string name="display_diagnostics">Fahrzeug: %1$s · %2$s (%3$s)\nAnzeigeprofil: %4$s · Browser %5$d×%6$d · %7$s → %8$s / 30 FPS</string>
+    <string name="display_dpi_value">%1$d DPI</string>
+    <string name="display_dpi_pending">%1$d DPI · aktiv: %2$d · ab nächstem Start</string>
+</resources>

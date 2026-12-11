@@ -1,9 +1,7 @@
 package it.cpeb.teslaa.tethering;
 
 import android.content.Context;
-import android.os.Build;
 
-import androidx.annotation.RequiresApi;
 
 import com.android.dx.Code;
 import com.android.dx.DexMaker;
@@ -31,7 +29,6 @@ public final class CallbackMaker {
     Class<?> myTetheringCallbackClazz;
     DexMaker dexMaker;
 
-    @RequiresApi(api = Build.VERSION_CODES.LOLLIPOP)
     public CallbackMaker(Context c, MyOnStartTetheringCallback callback) {
         mContext = c;
         mAppCallBack = callback;
